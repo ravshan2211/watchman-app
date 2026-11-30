@@ -406,6 +406,33 @@ button { font: inherit; }
 .sec-title { font-size: 20px; margin: 22px 0 0; }
 .sec-title:first-child { margin-top: 4px; }
 .sec-hint { margin: 6px 0 0; font-size: 15px; }
+/* ---------- Budilnik ---------- */
+.alarm-list { display: flex; flex-direction: column; gap: 14px; }
+.alarm-card { background: var(--card-bg); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.alarm-top { display: flex; align-items: center; gap: 12px; }
+.alarm-time {
+  flex: 1; min-width: 0; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums;
+  border: 0; border-radius: 8px; padding: 4px 8px; background: transparent; color: var(--text); font-family: inherit;
+}
+.alarm-time:focus { outline: 3px solid #0b5fa0; }
+.alarm-on { position: relative; display: inline-flex; cursor: pointer; }
+.alarm-on input { position: absolute; opacity: 0; pointer-events: none; }
+.alarm-on i { width: 46px; height: 26px; border-radius: 13px; background: #bdbdbd; position: relative; transition: background 0.2s; }
+.alarm-on i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.alarm-on input:checked + i { background: #09609f; }
+.alarm-on input:checked + i::after { transform: translateX(20px); }
+.alarm-on input:focus-visible + i { outline: 3px solid #0b5fa0; outline-offset: 2px; }
+.alarm-del { border: 0; background: none; color: var(--warn); font-size: 26px; line-height: 1; padding: 4px 6px; cursor: pointer; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-row.days { display: grid; grid-template-columns: repeat(7, 1fr); }
+.chip { position: relative; cursor: pointer; }
+.chip input { position: absolute; opacity: 0; pointer-events: none; }
+.chip span {
+  display: block; text-align: center; padding: 9px 10px; border-radius: 8px; font-size: 15px; font-weight: 700;
+  border: 1px solid rgba(128, 128, 128, 0.45); color: var(--text); user-select: none;
+}
+.chip input:checked + span { background: #09609f; border-color: #09609f; color: #fff; }
+.chip input:focus-visible + span { outline: 3px solid #0b5fa0; outline-offset: 1px; }
 .info-box { background: var(--card-bg); border-radius: 10px; padding: 16px 20px; margin: 10px 0 0; font-weight: 700; font-size: 17px; white-space: pre-line; }
 .ico-signal { --m: url(img/ic_bot_signal.svg); }
 .ico-fara { --m: url(img/ic_bot_fara.svg); }

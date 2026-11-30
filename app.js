@@ -619,6 +619,7 @@ function openPage(name) {
   if (name === 'autoheat') fillClimateForm('heat');
   if (name === 'autoseats') fillSeatsForm();
   if (name === 'autoakb') fillAkbForm();
+  if (name === 'alarm') fillAlarmForm();
   if (name === 'general') renderWifiNow();
 }
 function closePage() {
@@ -810,6 +811,103 @@ $('autoakbForm').addEventListener('submit', (e) => {
   if (!Number.isInteger(min) || min < 1 || min > 60) { err(t('akbMinErr')); return; }
   $('akbError').hidden = true;
   if (send({ type: 'cmd', cmd: 'SetBattAuto', on: $('akbAuto').checked, v: Math.round(v * 10) / 10, sec, min })) toast(t('saved'));
+  else toast(t('noServer'), true);
+});
+
+// ---------------- Budilnik (haftalik avtozapusk, buyruq SetAlarms) ----------------
+// Blokdagi format: tAlarms = [[on, kunlar(bit0=Du..bit6=Ya), soat, daqiqa, f(bit0 COOL, bit1 HEAT, bit2 SEATS)], ...]
+const ALARM_MAX = 4;
+const ALARM_DAY_KEYS = ['dMo', 'dTu', 'dWe', 'dTh', 'dFr', 'dSa', 'dSu'];
+const ALARM_OPTS = [['secCool', 1], ['secHeat', 2], ['secSeats', 4]];
+let alarmDraft = [];
+
+function readAlarmCards() {
+  return [...$('alarmList').querySelectorAll('.alarm-card')].map((card) => {
+    const [h, m] = (card.querySelector('.alarm-time').value || '').split(':').map(Number);
+    let d = 0, f = 0;
+    card.querySelectorAll('[data-day]').forEach((c) => { if (c.checked) d |= 1 << Number(c.dataset.day); });
+    card.querySelectorAll('[data-opt]').forEach((c) => { if (c.checked) f |= Number(c.dataset.opt); });
+    return { on: card.querySelector('.alarm-on input').checked, d, h, m, f };
+  });
+}
+
+function renderAlarmCards() {
+  const list = $('alarmList');
+  list.textContent = '';
+  alarmDraft.forEach((a, idx) => {
+    const card = document.createElement('div');
+    card.className = 'alarm-card';
+    const top = document.createElement('div');
+    top.className = 'alarm-top';
+    const time = document.createElement('input');
+    time.type = 'time';
+    time.className = 'alarm-time';
+    time.required = true;
+    time.value = String(a.h).padStart(2, '0') + ':' + String(a.m).padStart(2, '0');
+    time.setAttribute('aria-label', t('alarmTime'));
+    const sw = document.createElement('label');
+    sw.className = 'alarm-on';
+    sw.innerHTML = '<input type="checkbox" role="switch"><i></i>';
+    sw.querySelector('input').checked = a.on;
+    sw.querySelector('input').setAttribute('aria-label', t('alarmOn'));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'alarm-del';
+    del.textContent = '×';
+    del.setAttribute('aria-label', t('alarmDelete'));
+    del.addEventListener('click', () => { alarmDraft = readAlarmCards(); alarmDraft.splice(idx, 1); renderAlarmCards(); });
+    top.append(time, sw, del);
+
+    const chip = (attr, val, label, checked) => {
+      const l = document.createElement('label');
+      l.className = 'chip';
+      const i = document.createElement('input');
+      i.type = 'checkbox';
+      i.dataset[attr] = String(val);
+      i.checked = checked;
+      const s = document.createElement('span');
+      s.textContent = label;
+      l.append(i, s);
+      return l;
+    };
+    const days = document.createElement('div');
+    days.className = 'chip-row days';
+    ALARM_DAY_KEYS.forEach((k, b) => days.append(chip('day', b, t(k), !!(a.d & (1 << b)))));
+    const opts = document.createElement('div');
+    opts.className = 'chip-row';
+    ALARM_OPTS.forEach(([k, bit]) => opts.append(chip('opt', bit, t(k), !!(a.f & bit))));
+    card.append(top, days, opts);
+    list.append(card);
+  });
+  $('alarmAdd').hidden = alarmDraft.length >= ALARM_MAX;
+}
+
+function fillAlarmForm() {
+  const s = state.status;
+  const supported = Array.isArray(s.tAlarms);
+  alarmDraft = supported ? s.tAlarms.map(([on, d, h, m, f]) => ({ on: !!on, d, h, m, f })) : [];
+  $('alarmNoFw').hidden = supported || !state.statusAt;
+  $('alarmNoClock').hidden = !supported || s.tClock !== false;
+  $('alarmError').hidden = true;
+  renderAlarmCards();
+}
+$('alarmAdd').addEventListener('click', () => {
+  alarmDraft = readAlarmCards();
+  if (alarmDraft.length >= ALARM_MAX) return;
+  alarmDraft.push({ on: true, d: 31, h: 7, m: 0, f: 0 });  // Du-Ju 07:00
+  renderAlarmCards();
+});
+$('alarmForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const err = (m) => { $('alarmError').textContent = m; $('alarmError').hidden = false; };
+  const alarms = readAlarmCards();
+  for (const a of alarms) {
+    if (!Number.isInteger(a.h) || !Number.isInteger(a.m) || a.h < 0 || a.h > 23 || a.m < 0 || a.m > 59) { err(t('alarmErrTime')); return; }
+    if (a.on && a.d === 0) { err(t('alarmErrDays')); return; }
+  }
+  $('alarmError').hidden = true;
+  alarmDraft = alarms;
+  if (send({ type: 'cmd', cmd: 'SetAlarms', alarms })) toast(t('saved'));
   else toast(t('noServer'), true);
 });
 
