@@ -433,7 +433,15 @@ function handleMessage(msg) {
         state.alerts.unshift({ type: msg.type, reason: msg.reason, ts: Date.now() });
         state.alerts = state.alerts.slice(0, 20);
         renderAlerts();
-        if (msg.type === 'alert' && document.visibilityState === 'visible') { startRing(trEvent(msg.reason)); send({ type: 'alert_seen' }); }
+        if (msg.type === 'alert' && document.visibilityState === 'visible') {
+          if (/^Dvigatel qizib ketdi/.test(msg.reason)) {
+            // "To'xtatish" bosilgach blokka buyruq yetguncha kelgan takror qayta jiringlatmasin.
+            if (Date.now() - (state.overheatMutedAt || 0) < 8000) break;
+            state.ringOverheat = true;
+          }
+          startRing(trEvent(msg.reason));
+          send({ type: 'alert_seen' });
+        }
         else toast(trEvent(msg.reason), msg.type === 'alert');
       }
       break;
@@ -1225,7 +1233,12 @@ function stopRing(hideBox = true) {
   ringTimer = null;
   if (hideBox) $('ringBox').hidden = true;
 }
-$('ringStop').addEventListener('click', () => stopRing());
+$('ringStop').addEventListener('click', () => {
+  stopRing();
+  // Dvigatel qizib ketdi - blok ogohlantirishni 10 daqiqa (yoki harorat tushib qayta ko'tarilguncha) takrorlamaydi.
+  if (state.ringOverheat) { send({ type: 'cmd', cmd: 'OverheatMute' }); state.overheatMutedAt = Date.now(); }
+  state.ringOverheat = false;
+});
 $('ringTest').addEventListener('click', () => startRing(t('ringTestText')));
 
 // iOS fonda WebSocket'ni uzadi - ilovaga qaytganda darhol qayta ulanamiz.
