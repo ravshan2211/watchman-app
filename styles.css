@@ -514,3 +514,29 @@ html[data-rot] body, html.app-locked[data-rot] body {
 }
 html[data-rot="90"] body, html.app-locked[data-rot="90"] body { top: 100vh; top: 100dvh; left: 0; transform: rotate(-90deg); }
 html[data-rot="-90"] body, html.app-locked[data-rot="-90"] body { top: 0; left: 100vw; transform: rotate(90deg); }
+
+/* WATCHMAN bo'limi */
+.wm-car { width: 100%; padding: 18px 22px; gap: 12px; }
+.wm-car small { font-size: 16px; text-align: right; }
+.wm-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+.wm-tabs button {
+  border: 0; border-radius: 10px; padding: 16px 8px; font-size: 18px; font-weight: 700;
+  background: var(--card-bg); color: var(--text); cursor: pointer;
+}
+.wm-tabs button[aria-pressed="true"] { background: #09609f; color: #fff; }
+.wm-rows { display: flex; flex-direction: column; gap: 8px; padding-bottom: 24px; }
+.wm-row {
+  display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 4px 10px;
+  background: var(--card-bg); color: var(--text); border-radius: 10px; padding: 8px 8px 8px 16px;
+}
+.wm-row b { font-size: 18px; }
+.wm-row button, .wm-pick button {
+  border: 1px solid rgba(128, 128, 128, 0.45); border-radius: 8px; padding: 12px; min-height: 46px;
+  background: transparent; color: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.wm-row button.set, .wm-pick button.set { background: #09609f; border-color: #09609f; color: #fff; }
+.wm-row button:disabled { opacity: 0.5; }
+.wm-row small { grid-column: 2; font-size: 13px; opacity: 0.75; }
+.wm-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wm-pick small { display: block; font-weight: 400; font-size: 12px; opacity: 0.75; }
+.wm-tabs button:focus-visible, .wm-row button:focus-visible, .wm-pick button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

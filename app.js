@@ -451,6 +451,9 @@ function handleMessage(msg) {
     case 'cmd_stale':
       toast(t('cmdStale'), true);
       break;
+    case 'wm':
+      onWmReply(msg);
+      break;
     case 'history':
       renderHistory(msg.events);
       break;
@@ -629,10 +632,12 @@ function openPage(name) {
   if (name === 'autoakb') fillAkbForm();
   if (name === 'alarm') fillAlarmForm();
   if (name === 'general') renderWifiNow();
+  if (name === 'wm') wmOpen();
 }
 function closePage() {
   const cur = pageStack.pop();
   if (cur) $('page-' + cur).hidden = true;
+  if (cur === 'wm') wmClose();
   const prev = pageStack[pageStack.length - 1];
   if (prev) $('page-' + prev).hidden = false;
 }
@@ -1297,3 +1302,183 @@ if (state.creds) {
 } else {
   showView('login');
 }
+
+
+// ---------------- WATCHMAN bo'limi: avtomobil, CH1-CH17 (chiqish), K1-K8 (kirish) ----------------
+// Faqat yangi bloklarda ishlaydi (eski blok "noboard" javobini beradi).
+// Kod shu yerda saqlanmaydi va tekshirilmaydi: har buyruq bilan ESP32 ga boradi. Sahifa yopilsa unutiladi.
+// Ro'yxatlar (avtomobil, funksiyalar) ESP32 dan keladi - yangi firmware bilan o'zi to'ladi.
+const WM_TIMEOUT_MS = 8000;
+const wm = { code: '', data: null, tab: null, rid: null, timer: null, busy: false };
+
+function wmOpen() {
+  wmClose();
+  setTimeout(() => $('wmCode').focus(), 50);
+}
+function wmClose() {
+  clearTimeout(wm.timer);
+  Object.assign(wm, { code: '', data: null, tab: null, rid: null, busy: false });
+  $('wmCode').value = '';
+  $('wmCodeBtn').disabled = false;
+  $('wmCodeError').hidden = true;
+  $('wmCodeForm').hidden = false;
+  $('wmBody').hidden = true;
+  $('wmPicker').hidden = true;
+}
+function wmError(text) {
+  if ($('wmBody').hidden) {
+    $('wmCodeError').textContent = text;
+    $('wmCodeError').hidden = false;
+  } else toast(text, true);
+}
+function wmSend(obj) {
+  if (wm.busy) return false;
+  const rid = Math.random().toString(36).slice(2, 10);
+  if (!state.deviceOnline || !send({ type: 'cmd', code: wm.code, rid, ...obj })) {
+    wmError(state.authed ? t('wmOffline') : t('noServer'));
+    return false;
+  }
+  wm.rid = rid;
+  wm.busy = true;
+  $('wmCodeBtn').disabled = true;
+  wm.timer = setTimeout(() => {
+    wm.busy = false;
+    wm.rid = null;
+    $('wmCodeBtn').disabled = false;
+    renderWm();
+    wmError(t('wmTimeout'));
+  }, WM_TIMEOUT_MS);
+  renderWm();
+  return true;
+}
+function wmErrText(msg) {
+  if (msg.err === 'noboard') return t('wmErrNoBoard');
+  if (msg.err === 'code') return t('wmErrCode', msg.left);
+  if (msg.err === 'locked') return t('wmErrLocked', Math.max(1, Math.ceil((msg.waitSec || 0) / 60)));
+  if (msg.err === 'dup') return t('wmErrDupAt', msg.detail || '?');
+  if (msg.err === 'save') return t('wmErrSave') + ': ' + (msg.detail || '');
+  const key = { armed: 'wmErrArmed', mblock: 'wmErrMblock', engine: 'wmErrEngine', busy: 'wmErrBusy', adc: 'wmErrAdc' }[msg.err];
+  return key ? t(key) : t('wmErrSave');
+}
+function onWmReply(msg) {
+  if (!wm.rid || msg.rid !== wm.rid) return;  // boshqa telefonning so'rovi
+  clearTimeout(wm.timer);
+  wm.busy = false;
+  wm.rid = null;
+  $('wmCodeBtn').disabled = false;
+  if (msg.err === 'code' || msg.err === 'locked' || msg.err === 'noboard') {
+    $('wmBody').hidden = true;
+    $('wmCodeForm').hidden = false;
+    wm.code = '';
+    wm.data = null;
+    $('wmCode').value = '';
+    wmError(wmErrText(msg));
+    return;
+  }
+  const first = !wm.data;
+  wm.data = msg;
+  $('wmCodeForm').hidden = true;
+  $('wmBody').hidden = false;
+  renderWm();
+  if (!msg.ok) wmError(wmErrText(msg));
+  else if (!first) toast(t('saved'));
+}
+// Tanlangan avtomobilda ishlamaydigan chiqishlar (tugmali / kalitli / bitta simli qulf).
+function wmUnused(fn) {
+  const d = wm.data;
+  if (d.ss && (fn === 'ACC1' || fn === 'STARTER')) return true;
+  if (!d.ss && (fn === 'KNOPKA' || fn === 'TORMOZ')) return true;
+  return d.wire1 && fn === 'UNLOCK';
+}
+function renderWm() {
+  const d = wm.data;
+  if (!d) return;
+  const car = d.cars.find((x) => x[0] === d.car);
+  $('wmCarNow').textContent = car ? car[1] : '—';
+  $('wmCarBtn').disabled = wm.busy;
+  $('wmMcp').hidden = d.mcp;
+  $('wmInTab').setAttribute('aria-pressed', String(wm.tab === 'in'));
+  $('wmOutTab').setAttribute('aria-pressed', String(wm.tab === 'out'));
+  const box = $('wmRows');
+  box.textContent = '';
+  if (!wm.tab) return;
+  const out = wm.tab === 'out';
+  (out ? d.out : d.in).forEach((fn, i) => {
+    if (fn === null) return;  // platada yo'q (-1)
+    const name = (out ? 'CH' : 'K') + (i + 1);
+    const row = document.createElement('div');
+    row.className = 'wm-row';
+    const label = document.createElement('b');
+    label.textContent = name;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = fn || '-1';
+    btn.classList.toggle('set', !!fn);
+    btn.disabled = wm.busy;
+    btn.setAttribute('aria-label', name + ': ' + (fn || '-1'));
+    btn.addEventListener('click', () => wmPickFn(out, i));
+    row.append(label, btn);
+    if (out && fn && wmUnused(fn)) {
+      const note = document.createElement('small');
+      note.textContent = t('wmUnused');
+      row.append(note);
+    }
+    box.append(row);
+  });
+}
+function wmPick(title, items, current, onPick) {
+  $('wmPickerTitle').textContent = title;
+  const list = $('wmPickerList');
+  list.textContent = '';
+  items.forEach(({ value, label, note }) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.classList.toggle('set', value === current);
+    if (note) {
+      const s = document.createElement('small');
+      s.textContent = note;
+      b.append(s);
+    }
+    b.addEventListener('click', () => {
+      $('wmPicker').hidden = true;
+      if (value !== current) onPick(value);
+    });
+    list.append(b);
+  });
+  $('wmPicker').hidden = false;
+}
+function wmPickFn(out, i) {
+  const d = wm.data;
+  const name = (out ? 'CH' : 'K') + (i + 1);
+  const used = out ? d.out : d.in;
+  const fns = (out ? d.outFns : d.inFns).filter((f) => out || f !== 'BENZIN' || d.adc[i]);
+  const items = [{ value: '', label: '-1' }].concat(fns.map((f) => {
+    const at = used.map((x, k) => (x === f && k !== i ? (out ? 'CH' : 'K') + (k + 1) : '')).filter(Boolean);
+    return { value: f, label: f, note: at.join(', ') };
+  }));
+  wmPick(name, items, used[i], (fn) => {
+    // Chiqish: bitta funksiya bir nechta CH da ishlaydi. Kirish: faqat bitta K da.
+    const at = fn && !out ? used.indexOf(fn) : -1;
+    if (at >= 0) { wmError(t('wmErrDup', fn, 'K' + (at + 1))); return; }
+    wmSend({ cmd: 'WmSet', kind: out ? 'out' : 'in', ch: i + 1, fn });
+  });
+}
+$('wmCodeForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = $('wmCode').value.trim();
+  if (!code) return;
+  $('wmCodeError').hidden = true;
+  wm.code = code;
+  wmSend({ cmd: 'WmGet' });
+});
+$('wmInTab').addEventListener('click', () => { wm.tab = 'in'; renderWm(); });
+$('wmOutTab').addEventListener('click', () => { wm.tab = 'out'; renderWm(); });
+$('wmPickerClose').addEventListener('click', () => { $('wmPicker').hidden = true; });
+$('wmCarBtn').addEventListener('click', () => {
+  const cars = wm.data.cars.slice().sort((x, y) => x[1].localeCompare(y[1], 'en'));
+  wmPick(t('wmCar'), cars.map(([value, label]) => ({ value, label })), wm.data.car, async (car) => {
+    const label = cars.find((x) => x[0] === car)[1];
+    if (await askConfirm(t('wmCarAsk', label))) wmSend({ cmd: 'WmCar', car });
+  });
+});
