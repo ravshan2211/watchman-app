@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=44">
+<link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
 
@@ -40,7 +40,8 @@
 <section id="mainView" class="view" hidden>
   <header class="toolbar">
     <button id="menuBtn" class="tb-btn" aria-label="Menyu"><span class="mask ico-menu"></span></button>
-    <div class="tb-title">WATCHMAN</div>
+    <!-- 2+ mashina bo'lsa - ekrandagi mashina nomi, bosilsa "Mashinalarim" -->
+    <button id="carTitle" class="tb-title car-title" type="button" disabled><span id="carTitleText">WATCHMAN</span><span class="car-title-arrow" aria-hidden="true">▾</span><i id="carTitleDot" class="car-title-dot" hidden></i></button>
     <button id="sirenBtn" class="tb-btn siren-btn" type="button" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M3 9v6h4l5 4V5L7 9H3z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M16 9l6 6M22 9l-6 6"/></svg>
     </button>
@@ -110,6 +111,7 @@
       </div>
       <label class="switch-row"><span data-i18n="darkMode">Tungi rejim</span><input id="darkToggle" type="checkbox" role="switch"><i></i></label>
       <div class="menu-list">
+        <button class="menu-item" data-page="cars" data-i18n="myCars">Mashinalarim <span>›</span></button>
         <button class="menu-item" data-page="timer" data-i18n="timer">Taymer <span>›</span></button>
         <button class="menu-item" data-page="autostart" data-i18n="autostart">Avtozapusk <span>›</span></button>
         <button class="menu-item" data-page="alarm" data-i18n="alarm">Budilnik <span>›</span></button>
@@ -288,6 +290,29 @@
     </form>
   </section>
 
+  <!-- Mashinalarim: bitta telefonda bir nechta mashina -->
+  <section id="page-cars" class="page" hidden>
+    <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain" data-i18n="myCars">Mashinalarim</div></header>
+    <div class="page-body form-page">
+      <ul id="carsList" class="car-list"></ul>
+      <p class="sec-hint" data-i18n="carsHint">Mashina nomiga bosing - o'sha mashina ochiladi. Ogohlantirishlar hamma mashinadan keladi.</p>
+      <h2 class="sec-title" data-i18n="carAddTitle">Mashina qo'shish</h2>
+      <p id="carsFull" class="sec-hint" hidden></p>
+      <form id="carAddForm" novalidate>
+        <label for="carAddName" data-i18n="carNameLabel">Nomi (masalan: Malibu oq)</label>
+        <input id="carAddName" autocomplete="off" maxlength="24">
+        <label for="carAddLogin">Login</label>
+        <input id="carAddLogin" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <label for="carAddPass" data-i18n="passwordLabel">Parol</label>
+        <input id="carAddPass" type="password" autocomplete="off">
+        <label for="carAddId">ID</label>
+        <input id="carAddId" type="password" autocomplete="off">
+        <p id="carAddError" class="form-error" role="alert" hidden></p>
+        <button id="carAddBtn" class="wide-btn" type="submit" data-i18n="carAdd">Qo'shish</button>
+      </form>
+    </div>
+  </section>
+
   <!-- Sozlamalar (Android GeneralSettingsFragment): Qurilmalar, WiFi, ID -->
   <section id="page-general" class="page" hidden>
     <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain" data-i18n="settings">Sozlamalar</div></header>
@@ -371,6 +396,18 @@
   </div>
 </div>
 
+<!-- Mashina nomini o'zgartirish -->
+<div id="carRenameBox" class="modal" hidden>
+  <form id="carRenameForm" class="modal-card form-page" role="dialog" aria-modal="true" aria-labelledby="carRenameTitle" novalidate>
+    <p id="carRenameTitle" data-i18n="carRename">Nomini o'zgartirish</p>
+    <input id="carRenameInput" autocomplete="off" maxlength="24" aria-labelledby="carRenameTitle">
+    <div class="row">
+      <button id="carRenameCancel" type="button" class="btn ghost" data-i18n="cancel">Bekor qilish</button>
+      <button type="submit" class="btn primary" data-i18n="save">Saqlash</button>
+    </div>
+  </form>
+</div>
+
 <!-- AUX ikonkasini tanlash (Android "Funksiyani tanlang") -->
 <div id="auxPicker" class="modal" hidden>
   <div class="modal-card sheet" role="dialog" aria-modal="true" aria-labelledby="auxPickerTitle">
@@ -418,7 +455,7 @@
   </div>
 </div>
 
-<script src="i18n.js?v=44"></script>
-<script src="app.js?v=44"></script>
+<script src="i18n.js?v=45"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>

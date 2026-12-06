@@ -24,32 +24,70 @@ const FATAL_AUTH = {
 };
 
 const $ = (id) => document.getElementById(id);
+// Bitta telefonda bir nechta mashina (2026-12-06): har mashinaning o'z ulanishi bor (cars[]),
+// ekrandagisi - state.car. status/alerts/location - state.car dagi obyektlarning o'zi
+// (switchCar almashtiradi), shuning uchun eski kod state.status bilan ishlayveradi.
 const state = {
-  creds: null,
-  ws: null,
-  authed: false,
-  deviceOnline: false,
-  reconnectDelay: 0,
+  car: null,
   hiddenAt: 0,
-  reconnectTimer: null,
   pushPublicKey: null,
   status: {},
   statusAt: 0,
   alerts: [],
   location: null,
   locPendingTimer: null,
-  manualClose: false,
 };
+const CARS_KEY = 'watchman.cars';          // [{login, password, id, name}]
+const ACTIVE_KEY = 'watchman.activeCar';   // ekrandagi mashina logini
+const MAX_CARS = 6;
+const cars = [];
 
 // ---------------- Saqlash ----------------
 function loadCreds() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return null; }
 }
-function saveCreds(c) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(c)); } catch { /* xotira yopiq - sessiya davomida ishlaydi */ }
+function newCar(r) {
+  return {
+    login: r.login, password: r.password, id: r.id, name: r.name || '',
+    ws: null, authed: false, deviceOnline: false, reconnectDelay: 0, reconnectTimer: null, manualClose: false,
+    multi: false, error: '', status: {}, statusAt: 0, alerts: [], location: null, unseen: 0,
+  };
 }
-function clearCreds() {
-  try { localStorage.removeItem(STORE_KEY); } catch { /* e'tiborsiz */ }
+function carName(c) { return (c && (c.name || c.login)) || ''; }
+function saveCars() {
+  try {
+    localStorage.setItem(CARS_KEY, JSON.stringify(cars.map((c) => ({ login: c.login, password: c.password, id: c.id, name: c.name }))));
+    const a = state.car;
+    if (a) localStorage.setItem(ACTIVE_KEY, a.login); else localStorage.removeItem(ACTIVE_KEY);
+    // Keshdagi eski versiya (v44) ochilib qolsa ham ekrandagi mashina bilan kira olsin.
+    if (a) localStorage.setItem(STORE_KEY, JSON.stringify({ login: a.login, password: a.password, id: a.id }));
+    else localStorage.removeItem(STORE_KEY);
+  } catch { /* xotira yopiq - sessiya davomida ishlaydi */ }
+  shareCarsWithSw();
+}
+// Birinchi ochilishda eski (bitta mashinali) saqlangan kirish ro'yxatga o'tadi.
+function loadCars() {
+  let list = null;
+  try { list = JSON.parse(localStorage.getItem(CARS_KEY) || 'null'); } catch { list = null; }
+  if (!Array.isArray(list)) {
+    const old = loadCreds();
+    list = old && old.login ? [old] : [];
+  }
+  cars.length = 0;
+  for (const r of list) {
+    if (r && r.login && r.password && r.id && !cars.some((c) => c.login === r.login)) cars.push(newCar(r));
+  }
+  let act = null;
+  try { act = localStorage.getItem(ACTIVE_KEY); } catch { act = null; }
+  return cars.find((c) => c.login === act) || cars[0] || null;
+}
+// Push bildirishnomasiga mashina nomini service worker qo'shadi (u localStorage'ni o'qiy olmaydi).
+function shareCarsWithSw() {
+  const names = {};
+  cars.forEach((c) => { names[c.login] = carName(c); });
+  try {
+    caches.open(PREFS_CACHE).then((cache) => cache.put('./cars', new Response(JSON.stringify({ count: cars.length, names })))).catch(() => {});
+  } catch { /* e'tiborsiz */ }
 }
 function deviceId() {
   try {
@@ -95,14 +133,19 @@ function setConn(kind, text) {
   p.className = 'conn ' + kind;
   p.setAttribute('aria-label', text);
   p.title = text;
-  document.querySelectorAll('[data-cmd]').forEach((b) => { b.disabled = !(state.authed && state.deviceOnline); });
-  $('locRefresh').disabled = !(state.authed && state.deviceOnline) || !!state.locPendingTimer;
+  const live = carLive(state.car);
+  document.querySelectorAll('[data-cmd]').forEach((b) => { b.disabled = !live; });
+  $('locRefresh').disabled = !live || !!state.locPendingTimer;
 }
+function carLive(c) { return !!(c && c.authed && c.deviceOnline); }
 
 function updateConnPill() {
-  if (!state.authed) setConn('wait', 'Ulanmoqda…');
-  else if (!state.deviceOnline) setConn('bad', 'Mashina oflayn');
+  const c = state.car;
+  if (c && c.error) setConn('bad', c.error);
+  else if (!c || !c.authed) setConn('wait', 'Ulanmoqda…');
+  else if (!c.deviceOnline) setConn('bad', 'Mashina oflayn');
   else setConn('ok', 'Mashina onlayn');
+  renderCarsList();
 }
 
 function yes(v) { return typeof v === 'string' ? /ochiq|yoqilgan|toldirilgan/i.test(v) : !!v; }
@@ -310,59 +353,76 @@ function renderHistory(events) {
 // Faqat server kirishni tasdiqlagach (auth_ok). Aks holda ulanish ochilgan
 // zahoti (auth hali yuborilmay turib) ketgan buyruqni server "noto'g'ri kirish
 // xabari" deb rad etadi va ilova hisobdan chiqib ketadi.
-function send(obj) {
-  if (state.authed && state.ws && state.ws.readyState === WebSocket.OPEN) {
+function carSend(c, obj) {
+  if (c && c.authed && c.ws && c.ws.readyState === WebSocket.OPEN) {
     // at - telefon vaqti: server telefon tomonda ushlanib qolib, kechikib yetgan buyruqni tashlab yuboradi.
-    state.ws.send(JSON.stringify({ ...obj, at: Date.now() }));
+    c.ws.send(JSON.stringify({ ...obj, at: Date.now() }));
     return true;
   }
   return false;
 }
+// Ekrandagi mashinaga.
+function send(obj) { return carSend(state.car, obj); }
 
-function connect() {
-  clearTimeout(state.reconnectTimer);
-  if (!state.creds) return;
-  if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) return;
-  state.manualClose = false;
-  state.authed = false;
-  updateConnPill();
+// Ro'yxatdagi (yoki hozir qo'shilayotgan) mashina - o'chirilgani qayta ulanmaydi.
+function carKnown(c) { return cars.includes(c) || (!!addFlow && addFlow.car === c); }
+
+function connectCar(c) {
+  clearTimeout(c.reconnectTimer);
+  if (!carKnown(c) || c.error) return;
+  if (c.ws && (c.ws.readyState === WebSocket.OPEN || c.ws.readyState === WebSocket.CONNECTING)) return;
+  c.manualClose = false;
+  c.authed = false;
+  if (c === state.car) updateConnPill();
 
   let ws;
-  try { ws = new WebSocket(SERVERS[serverIdx]); } catch { onConnectFailed(); scheduleReconnect(); return; }
-  state.ws = ws;
+  try { ws = new WebSocket(SERVERS[serverIdx]); } catch { onConnectFailed(); scheduleReconnect(c); return; }
+  c.ws = ws;
   // Ulanish osilib qolsa (DNS/tarmoq) - kutib o'tirmasdan yopamiz, keyingi urinish boshqa manzilga bo'lishi mumkin.
   const connectTimer = setTimeout(() => {
-    if (state.ws === ws && !state.authed) { try { ws.close(); } catch {} }
+    if (c.ws === ws && !c.authed) { try { ws.close(); } catch {} }
   }, CONNECT_TIMEOUT_MS);
 
   ws.onopen = () => {
     ws.send(JSON.stringify({
       type: 'auth',
       role: 'app',
-      login: state.creds.login,
-      password: state.creds.password,
-      masterPassword: state.creds.id,
+      login: c.login,
+      password: c.password,
+      masterPassword: c.id,
       deviceId: deviceId(),
       deviceName: deviceName(),
+      quiet: c !== state.car,  // ekranda bo'lmagan mashina holatini server yubormaydi
     }));
   };
 
   ws.onmessage = (e) => {
+    if (c.ws !== ws) return;
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
-    handleMessage(msg);
+    onCarMessage(c, msg);
   };
 
   ws.onclose = () => {
     clearTimeout(connectTimer);
-    if (state.ws !== ws) return;  // eski ulanishning kech kelgan hodisasi
-    if (!state.authed && !state.manualClose) onConnectFailed();
-    state.ws = null;
-    state.authed = false;
-    updateConnPill();
-    if (!state.manualClose) scheduleReconnect();
+    if (c.ws !== ws) return;  // eski ulanishning kech kelgan hodisasi
+    if (!c.authed && !c.manualClose) onConnectFailed();
+    c.ws = null;
+    c.authed = false;
+    if (c === state.car) updateConnPill(); else renderCarsList();
+    if (addFlow && addFlow.car === c && !c.manualClose) { addFlowFail(t('noServer')); return; }
+    if (!c.manualClose) scheduleReconnect(c);
   };
   ws.onerror = () => { /* onclose keyin keladi */ };
+}
+
+function disconnectCar(c) {
+  clearTimeout(c.reconnectTimer);
+  c.manualClose = true;
+  const ws = c.ws;
+  c.ws = null;
+  c.authed = false;
+  if (ws) { try { ws.close(); } catch { /* e'tiborsiz */ } }
 }
 
 // Kirish tasdiqlanmay ulanish yopildi: ikki marta ketma-ket bo'lsa - boshqa server manzili.
@@ -374,36 +434,137 @@ function onConnectFailed() {
   }
 }
 
-function scheduleReconnect() {
-  clearTimeout(state.reconnectTimer);
-  if (!state.creds) return;
-  state.reconnectTimer = setTimeout(connect, state.reconnectDelay);
-  state.reconnectDelay = Math.min(Math.max(state.reconnectDelay * 2, 1000), 30000);
+function scheduleReconnect(c) {
+  clearTimeout(c.reconnectTimer);
+  if (!cars.includes(c) || c.error) return;
+  c.reconnectTimer = setTimeout(() => connectCar(c), c.reconnectDelay);
+  c.reconnectDelay = Math.min(Math.max(c.reconnectDelay * 2, 1000), 30000);
+}
+
+// Hamma mashinalar ulanishi (ilova ochilganda, internet qaytganda).
+function connectAll() {
+  cars.forEach((c) => { if (!c.ws) connectCar(c); });
+}
+
+// Har bir ulanishdan kelgan xabar: kirish natijasi umumiy, qolgani - ekrandagi mashina
+// uchun handleMessage, boshqalari uchun handleBackgroundMessage.
+function onCarMessage(c, msg) {
+  if (msg.type === 'auth_ok') {
+    c.authed = true;
+    c.error = '';
+    c.reconnectDelay = 0;
+    c.multi = msg.multi === 1;
+    serverFails = 0;
+    if (addFlow && addFlow.car === c) { addFlowDone(c); return; }
+  } else if (msg.type === 'auth_error') {
+    onCarAuthError(c, msg.reason);
+    return;
+  }
+  if (c === state.car) handleMessage(msg);
+  else handleBackgroundMessage(c, msg);
+}
+
+function onCarAuthError(c, reason) {
+  const fatal = FATAL_AUTH[reason];
+  if (!fatal) return;
+  if (addFlow && addFlow.car === c) { addFlowFail(fatal); return; }
+  // Qayta urinish foydasiz: telefon bu mashinadan chiqariladi (ID boshqa telefondan
+  // o'zgartirilgan va h.k.). Yagona mashina bo'lsa - avvalgidek kirish oynasiga.
+  if (cars.length === 1 && c === state.car) {
+    disconnectCar(c);
+    removeCarLocal(c);
+    logoutLocal(fatal);
+    return;
+  }
+  // Bir necha mashina: ma'lumoti o'chirilmaydi - ro'yxatda xato ko'rsatiladi, qayta qo'shib tuzatiladi.
+  if (reason === 'too_many_attempts') { scheduleReconnect(c); return; }
+  disconnectCar(c);
+  c.error = fatal;
+  if (c === state.car) { updateConnPill(); toast(carName(c) + ': ' + fatal, true); }
+  renderCarsList();
+}
+
+// Ekranda bo'lmagan mashina: faqat ogohlantirish/xabar, onlayn holati, joylashuv.
+function handleBackgroundMessage(c, msg) {
+  switch (msg.type) {
+    case 'auth_ok':
+    case 'device_status':
+      if (msg.type === 'device_status') c.deviceOnline = !!msg.online;
+      renderCarsList();
+      break;
+    case 'push_config':
+      state.pushPublicKey = state.pushPublicKey || msg.publicKey;
+      pushResend(c);
+      break;
+    case 'status':
+      // Kirish paytida server oxirgi holatni bir marta yuboradi (keyin "jim").
+      c.deviceOnline = true;
+      mergeStatus(c, msg);
+      saveLastStatus(c);
+      break;
+    case 'alert':
+    case 'notice':
+      if (!msg.reason) break;
+      addAlert(c, msg);
+      c.unseen++;
+      renderCarsList();
+      if (msg.type === 'alert' && document.visibilityState === 'visible') {
+        ringFor(c, msg.reason);
+        carSend(c, { type: 'alert_seen' });
+      } else {
+        toast(carName(c) + ': ' + trEvent(msg.reason), msg.type === 'alert');
+      }
+      break;
+    case 'location':
+      if (Number.isFinite(msg.lat) && Number.isFinite(msg.lon)) {
+        c.location = { lat: msg.lat, lon: msg.lon, accuracy: msg.accuracy, ts: msg.ts || Date.now() };
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+function mergeStatus(c, msg) {
+  Object.assign(c.status, msg);
+  // Mashina gazni yubormay qo'ysa (gaz yo'q) - eski ko'rsatkich qolib ketmasin.
+  if (!('metanPct' in msg)) { delete c.status.metanPct; delete c.status.metanV; }
+  // Taymer faqat telefondan qilingan zavodda keladi - qo'lda zavodda eskisi qolib ketmasin.
+  if (!('autoStartRemainingSec' in msg)) delete c.status.autoStartRemainingSec;
+  if (!('autoStartTempTarget' in msg)) delete c.status.autoStartTempTarget;
+  c.statusAt = Date.now();
+  if (c === state.car) state.statusAt = c.statusAt;
+}
+
+function addAlert(c, msg) {
+  c.alerts.unshift({ type: msg.type, reason: msg.reason, ts: Date.now() });
+  c.alerts.length = Math.min(c.alerts.length, 20);
+}
+
+// Ogohlantirish signali: boshqa mashinaniki bo'lsa - nomi bilan; "To'xtatish" bosilgach o'sha mashina ochiladi.
+let ringCar = null;
+function ringFor(c, reason) {
+  if (/^Dvigatel qizib ketdi/.test(reason)) {
+    // "To'xtatish" bosilgach blokka buyruq yetguncha kelgan takror qayta jiringlatmasin.
+    if (Date.now() - (c.overheatMutedAt || 0) < 8000) return;
+    state.ringOverheat = true;
+  }
+  ringCar = c;
+  startRing((cars.length > 1 ? carName(c) + ': ' : '') + trEvent(reason));
 }
 
 function handleMessage(msg) {
+  const c = state.car;
   switch (msg.type) {
     case 'auth_ok':
-      state.authed = true;
-      state.reconnectDelay = 0;
-      serverFails = 0;
       // ID ni server kirishda tekshiradi - qurilmaga alohida tasdiq kerak emas.
       send({ type: 'cmd', cmd: 'RequestStatus' });
       // Ilova ochiq - qo'riqlash ogohlantirishining takroriy push'lari to'xtasin.
       if (document.visibilityState === 'visible') send({ type: 'alert_seen' });
       updateConnPill();
       break;
-    case 'auth_error': {
-      const fatal = FATAL_AUTH[msg.reason];
-      if (fatal) {
-        state.manualClose = true;
-        if (state.ws) state.ws.close();
-        logoutLocal(fatal);
-      }
-      break;
-    }
     case 'device_status':
-      state.deviceOnline = !!msg.online;
+      c.deviceOnline = !!msg.online;
       updateConnPill();
       if (msg.online) {
         send({ type: 'cmd', cmd: 'RequestStatus' });
@@ -414,15 +575,9 @@ function handleMessage(msg) {
       refreshPushUi(undefined, true);  // mavjud obunani serverga bir marta eslatamiz
       break;
     case 'status':
-      state.deviceOnline = true;
-      Object.assign(state.status, msg);
-      // Mashina gazni yubormay qo'ysa (gaz yo'q) - eski ko'rsatkich qolib ketmasin.
-      if (!('metanPct' in msg)) { delete state.status.metanPct; delete state.status.metanV; }
-      // Taymer faqat telefondan qilingan zavodda keladi - qo'lda zavodda eskisi qolib ketmasin.
-      if (!('autoStartRemainingSec' in msg)) delete state.status.autoStartRemainingSec;
-      if (!('autoStartTempTarget' in msg)) delete state.status.autoStartTempTarget;
-      state.statusAt = Date.now();
-      saveLastStatus();
+      c.deviceOnline = true;
+      mergeStatus(c, msg);
+      saveLastStatus(c);
       updateConnPill();
       renderStatus();
       if (!$('page-general').hidden) renderWifiNow();
@@ -430,16 +585,10 @@ function handleMessage(msg) {
     case 'alert':
     case 'notice':
       if (msg.reason) {
-        state.alerts.unshift({ type: msg.type, reason: msg.reason, ts: Date.now() });
-        state.alerts = state.alerts.slice(0, 20);
+        addAlert(c, msg);
         renderAlerts();
         if (msg.type === 'alert' && document.visibilityState === 'visible') {
-          if (/^Dvigatel qizib ketdi/.test(msg.reason)) {
-            // "To'xtatish" bosilgach blokka buyruq yetguncha kelgan takror qayta jiringlatmasin.
-            if (Date.now() - (state.overheatMutedAt || 0) < 8000) break;
-            state.ringOverheat = true;
-          }
-          startRing(trEvent(msg.reason));
+          ringFor(c, msg.reason);
           send({ type: 'alert_seen' });
         }
         else toast(trEvent(msg.reason), msg.type === 'alert');
@@ -459,7 +608,7 @@ function handleMessage(msg) {
       break;
     case 'location':
       if (Number.isFinite(msg.lat) && Number.isFinite(msg.lon)) {
-        state.location = { lat: msg.lat, lon: msg.lon, accuracy: msg.accuracy, ts: msg.ts || Date.now() };
+        state.location = c.location = { lat: msg.lat, lon: msg.lon, accuracy: msg.accuracy, ts: msg.ts || Date.now() };
         if (state.locPendingTimer) setLocPending(false);
         $('locError').hidden = true;
         renderLocation();
@@ -490,40 +639,116 @@ function handleMessage(msg) {
 // ---------------- Kirish / chiqish ----------------
 // Oxirgi holat telefonda (login bo'yicha) saqlanadi - ilova ochilishi bilan darhol
 // ko'rsatiladi, server/mashinadan yangisi kelguncha kutib turilmaydi.
+// Har mashinaniki alohida kalitda (v44 gacha bitta kalitda {login, status} edi).
 const LAST_STATUS_KEY = 'watchman.lastStatus';
-function saveLastStatus() {
-  try { localStorage.setItem(LAST_STATUS_KEY, JSON.stringify({ login: state.creds && state.creds.login, status: state.status })); } catch { /* e'tiborsiz */ }
+function saveLastStatus(c) {
+  try { localStorage.setItem(LAST_STATUS_KEY + '.' + c.login, JSON.stringify(c.status)); } catch { /* e'tiborsiz */ }
 }
-function loadLastStatus() {
+function loadLastStatus(c) {
   try {
-    const v = JSON.parse(localStorage.getItem(LAST_STATUS_KEY) || 'null');
-    if (v && state.creds && v.login === state.creds.login && v.status) Object.assign(state.status, v.status);
+    let v = JSON.parse(localStorage.getItem(LAST_STATUS_KEY + '.' + c.login) || 'null');
+    if (!v) {
+      const old = JSON.parse(localStorage.getItem(LAST_STATUS_KEY) || 'null');
+      if (old && old.login === c.login) v = old.status;
+    }
+    if (v && typeof v === 'object') Object.assign(c.status, v);
   } catch { /* e'tiborsiz */ }
 }
 
+// Ekrandagi mashinani bog'laydi (status/alerts/location - o'sha mashinaning obyektlari).
+function bindCar(c) {
+  state.car = c;
+  state.status = c.status;
+  state.statusAt = c.statusAt;
+  state.alerts = c.alerts;
+  state.location = c.location;
+  c.unseen = 0;
+  if (!Object.keys(c.status).length) loadLastStatus(c);
+}
+
 function enterMain() {
-  if (!Object.keys(state.status).length) loadLastStatus();
   showView('main');
-  $('loginShown').textContent = state.creds.login;
+  $('loginShown').textContent = state.car.login;
   updateConnPill();
   renderStatus();
   renderAlerts();
+  renderLocation();
+  renderCarsList();
   showInstallHint();
   registerSw();
 }
 
+// Boshqa mashinaga o'tish - ulanish ochiq qoladi, faqat "jim"lik almashadi (darhol).
+function switchCar(c) {
+  closeAllPages();
+  if (!c || c === state.car) return;
+  const old = state.car;
+  if (old && old.multi) carSend(old, { type: 'quiet', on: true });
+  if (old && ringCar === old) ringCar = null;
+  pendingNewId = null;
+  setLocPending(false);
+  $('locError').hidden = true;
+  state.lastHistory = null;
+  state.engineStartPendingUntil = 0;
+  bindCar(c);
+  saveCars();
+  applyAuxIcons();
+  enterMain();
+  if (c.authed) {
+    if (c.multi) carSend(c, { type: 'quiet', on: false });
+    send({ type: 'cmd', cmd: 'RequestStatus' });
+  } else if (!c.error) {
+    c.reconnectDelay = 0;
+    connectCar(c);
+  }
+}
+
+// Ro'yxatdan olib tashlash (ulanishni yopish va saqlanganlarni o'chirish).
+function removeCarLocal(c) {
+  disconnectCar(c);
+  const i = cars.indexOf(c);
+  if (i >= 0) cars.splice(i, 1);
+  try {
+    localStorage.removeItem(LAST_STATUS_KEY + '.' + c.login);
+    localStorage.removeItem(AUX_KEY + '.' + c.login);
+  } catch { /* e'tiborsiz */ }
+  if (state.car === c) state.car = null;
+  saveCars();
+}
+
+async function pushSubscription() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    return (await reg?.pushManager?.getSubscription()) || null;
+  } catch { return null; }
+}
+
+// Mashinadan chiqish: shu mashina ogohlantirishlari bu telefonga kelmay qoladi.
+async function removeCar(c) {
+  const sub = await pushSubscription();
+  const last = cars.length === 1;
+  // Oxirgi mashina - brauzer obunasi ham bekor qilinadi (avvalgi "Chiqish" kabi).
+  if (last && sub) { try { await sub.unsubscribe(); } catch { /* e'tiborsiz */ } }
+  carSend(c, { type: 'logout', pushEndpoint: sub ? sub.endpoint : null });
+  const wasActive = c === state.car;
+  removeCarLocal(c);
+  if (!cars.length) { logoutLocal(); return; }
+  if (wasActive) switchCar(cars[0]);
+  renderCarsList();
+}
+
 function logoutLocal(errorText) {
-  clearTimeout(state.reconnectTimer);
-  state.creds = null;
+  [...cars].forEach(removeCarLocal);
+  state.car = null;
   state.status = {};
   state.alerts = [];
   state.location = null;
   setLocPending(false);
   $('locError').hidden = true;
   renderLocation();
-  clearCreds();
-  try { localStorage.removeItem(LAST_STATUS_KEY); } catch { /* e'tiborsiz */ }
+  try { localStorage.removeItem(LAST_STATUS_KEY); localStorage.removeItem(STORE_KEY); } catch { /* e'tiborsiz */ }
   closeAllPages();
+  stopRing();
   showView('login');
   const err = $('loginError');
   err.textContent = errorText || '';
@@ -531,6 +756,7 @@ function logoutLocal(errorText) {
   $('loginBtn').disabled = false;
 }
 
+// Birinchi mashina (kirish oynasi) - avvalgidek: darhol bosh ekran, xato bo'lsa qaytadi.
 $('loginForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const login = $('loginInput').value.trim();
@@ -543,28 +769,178 @@ $('loginForm').addEventListener('submit', (e) => {
   }
   $('loginError').hidden = true;
   $('loginBtn').disabled = true;
-  state.creds = { login, password, id };
-  saveCreds(state.creds);
-  state.reconnectDelay = 0;
-  if (state.ws) { state.manualClose = true; state.ws.close(); state.ws = null; }
+  [...cars].forEach(removeCarLocal);
+  const c = newCar({ login, password, id });
+  cars.push(c);
+  bindCar(c);
+  saveCars();
+  applyAuxIcons();
   enterMain();
-  connect();
+  connectCar(c);
 });
 
 $('logoutBtn').addEventListener('click', async () => {
-  const ok = await askConfirm(t('logoutAsk'));
+  const c = state.car;
+  if (!c) return;
+  const ok = await askConfirm(cars.length > 1 ? t('carRemoveAsk', carName(c)) : t('logoutAsk'));
   if (!ok) return;
-  let endpoint = null;
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    const sub = await reg?.pushManager?.getSubscription();
-    if (sub) { endpoint = sub.endpoint; await sub.unsubscribe(); }
-  } catch { /* e'tiborsiz */ }
-  send({ type: 'logout', pushEndpoint: endpoint });
-  state.manualClose = true;
-  if (state.ws) state.ws.close();
-  logoutLocal();
+  removeCar(c);
 });
+
+// ---------------- Mashinalarim (bir telefonda bir nechta mashina) ----------------
+// Sarlavha: 2+ mashina bo'lsa - ekrandagi mashina nomi (bosilsa ro'yxat), boshqasida
+// ko'rilmagan xabar bo'lsa - nuqta.
+function renderCarTitle() {
+  const multi = cars.length > 1;
+  const btn = $('carTitle');
+  btn.classList.toggle('multi', multi);
+  btn.disabled = !multi;
+  $('carTitleText').textContent = multi && state.car ? carName(state.car) : 'WATCHMAN';
+  $('carTitleDot').hidden = !(multi && cars.some((c) => c !== state.car && (c.unseen > 0 || c.error)));
+}
+$('carTitle').addEventListener('click', () => { if (cars.length > 1) openPage('cars'); });
+
+function carStateText(c) {
+  if (c.error) return c.error;
+  if (!c.authed) return t('carConnecting');
+  return c.deviceOnline ? t('devOnline') : t('carOffline');
+}
+
+// Faqat ro'yxatga ta'sir qiladigan narsa o'zgarganda qayta chiziladi (holat har ~3 s keladi -
+// tugmalarni har safar qayta yaratsak, bosish paytida tugma almashib, bosish yo'qolishi mumkin).
+let carsListSig = '';
+function renderCarsList(force) {
+  renderCarTitle();
+  const ul = $('carsList');
+  if (!ul) return;
+  const sig = currentLang + '|' + cars.map((c) => [c.login, c.name, c === state.car, c.authed, c.deviceOnline, c.error, c.unseen].join(',')).join(';');
+  if (!force && sig === carsListSig) return;
+  carsListSig = sig;
+  ul.textContent = '';
+  for (const c of cars) {
+    const li = document.createElement('li');
+    li.className = 'car-row' + (c === state.car ? ' current' : '');
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'car-pick';
+    const dot = document.createElement('i');
+    dot.className = 'car-dot' + (c.error ? ' bad' : carLive(c) ? ' on' : '');
+    const info = document.createElement('span');
+    const name = document.createElement('b');
+    name.textContent = carName(c) + (c === state.car ? t('carCurrent') : '');
+    const sub = document.createElement('small');
+    sub.textContent = (c.name ? c.login + ' · ' : '') + carStateText(c);
+    if (c.error) sub.className = 'bad';
+    info.append(name, sub);
+    pick.append(dot, info);
+    if (c.unseen > 0 && c !== state.car) {
+      const n = document.createElement('em');
+      n.className = 'car-badge';
+      n.textContent = String(Math.min(c.unseen, 99));
+      pick.append(n);
+    }
+    pick.addEventListener('click', () => switchCar(c));
+    const ren = document.createElement('button');
+    ren.type = 'button';
+    ren.className = 'car-act';
+    ren.textContent = '✎';
+    ren.setAttribute('aria-label', t('carRename'));
+    ren.addEventListener('click', () => openCarRename(c));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'car-act danger';
+    del.textContent = '×';
+    del.setAttribute('aria-label', t('carRemove'));
+    del.addEventListener('click', async () => {
+      if (await askConfirm(t('carRemoveAsk', carName(c)))) removeCar(c);
+    });
+    li.append(pick, ren, del);
+    ul.appendChild(li);
+  }
+  $('carAddForm').hidden = cars.length >= MAX_CARS && !addFlow;
+  $('carsFull').hidden = cars.length < MAX_CARS;
+  $('carsFull').textContent = t('carsFull', MAX_CARS);
+}
+
+// Nomini o'zgartirish (faqat shu telefonda).
+let renameCar = null;
+function openCarRename(c) {
+  renameCar = c;
+  $('carRenameInput').value = c.name || '';
+  $('carRenameInput').placeholder = c.login;
+  $('carRenameBox').hidden = false;
+  setTimeout(() => $('carRenameInput').focus(), 50);
+}
+$('carRenameCancel').addEventListener('click', () => { $('carRenameBox').hidden = true; renameCar = null; });
+$('carRenameForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (renameCar && cars.includes(renameCar)) {
+    renameCar.name = $('carRenameInput').value.trim().slice(0, 24);
+    saveCars();
+    renderCarsList();
+  }
+  $('carRenameBox').hidden = true;
+  renameCar = null;
+});
+
+// Mashina qo'shish: avval serverda tekshiriladi (login/parol/ID), o'tsa ro'yxatga qo'shilib ochiladi.
+// Ro'yxatda bor login qayta kiritilsa - uning paroli/ID si yangilanadi (masalan ID o'zgargach).
+let addFlow = null;  // { car, timer }
+const ADD_TIMEOUT_MS = 20000;
+$('carAddForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (addFlow) return;
+  const login = $('carAddLogin').value.trim();
+  const password = $('carAddPass').value;
+  const id = $('carAddId').value;
+  const name = $('carAddName').value.trim().slice(0, 24);
+  const err = (m) => { $('carAddError').textContent = m; $('carAddError').hidden = false; };
+  if (!login || !password || !id) { err(t('carAddEmpty')); return; }
+  const existing = cars.find((x) => x.login === login);
+  if (!existing && cars.length >= MAX_CARS) { err(t('carsFull', MAX_CARS)); return; }
+  $('carAddError').hidden = true;
+  $('carAddBtn').disabled = true;
+  $('carAddBtn').textContent = t('carChecking');
+  const c = newCar({ login, password, id, name: name || (existing ? existing.name : '') });
+  addFlow = { car: c, timer: setTimeout(() => addFlowFail(t('noServer')), ADD_TIMEOUT_MS) };
+  connectCar(c);
+});
+
+function addFlowEnd() {
+  clearTimeout(addFlow.timer);
+  addFlow = null;
+  $('carAddBtn').disabled = false;
+  $('carAddBtn').textContent = t('carAdd');
+}
+function addFlowFail(text) {
+  if (!addFlow) return;
+  const c = addFlow.car;
+  addFlowEnd();
+  disconnectCar(c);
+  $('carAddError').textContent = text;
+  $('carAddError').hidden = false;
+}
+function addFlowDone(c) {
+  addFlowEnd();
+  const existing = cars.find((x) => x.login === c.login);
+  if (existing) {
+    // Yangilash: eski ulanish yopiladi, holat va xabarlar saqlanadi.
+    c.status = existing.status;
+    c.statusAt = existing.statusAt;
+    c.alerts = existing.alerts;
+    c.location = existing.location;
+    const wasActive = existing === state.car;
+    disconnectCar(existing);
+    cars[cars.indexOf(existing)] = c;
+    if (wasActive) state.car = null;
+  } else {
+    cars.push(c);
+  }
+  ['carAddLogin', 'carAddPass', 'carAddId', 'carAddName'].forEach((id) => { $(id).value = ''; });
+  saveCars();
+  toast(t(existing ? 'carUpdated' : 'carAdded', carName(c)));
+  switchCar(c);
+}
 
 // ---------------- Buyruqlar ----------------
 document.addEventListener('click', async (e) => {
@@ -633,6 +1009,7 @@ function openPage(name) {
   if (name === 'alarm') fillAlarmForm();
   if (name === 'general') renderWifiNow();
   if (name === 'wm') wmOpen();
+  if (name === 'cars') { renderCarsList(true); $('carAddError').hidden = true; }
 }
 function closePage() {
   const cur = pageStack.pop();
@@ -673,10 +1050,15 @@ const AUX_FUNCS = [
   { key: 'Lyuk', label: 'Lyuk', cls: 'ico-telefon' },
   { key: 'Yon oyna', label: 'Yon oyna', cls: 'ico-bakavoy' },
 ];
+// Har mashinaga alohida (watchman.auxIcons.<login>); hali tanlanmagan bo'lsa - umumiy (v44 gacha).
 const AUX_KEY = 'watchman.auxIcons';
+function auxKey() { return state.car ? AUX_KEY + '.' + state.car.login : AUX_KEY; }
 function loadAuxChoice() {
   const def = { 1: 'Aux 1', 2: 'Aux 2', 3: 'Aux 3' };
-  try { return Object.assign(def, JSON.parse(localStorage.getItem(AUX_KEY) || '{}')); } catch { return def; }
+  try {
+    const own = localStorage.getItem(auxKey());
+    return Object.assign(def, JSON.parse(own || localStorage.getItem(AUX_KEY) || '{}'));
+  } catch { return def; }
 }
 function applyAuxIcons() {
   const choice = loadAuxChoice();
@@ -705,7 +1087,7 @@ document.querySelectorAll('[data-aux-pick]').forEach((b) => b.addEventListener('
     item.addEventListener('click', () => {
       const choice = loadAuxChoice();
       choice[auxPickSlot] = fn.key;
-      try { localStorage.setItem(AUX_KEY, JSON.stringify(choice)); } catch { /* e'tiborsiz */ }
+      try { localStorage.setItem(auxKey(), JSON.stringify(choice)); } catch { /* e'tiborsiz */ }
       applyAuxIcons();
       $('auxPicker').hidden = true;
     });
@@ -941,6 +1323,7 @@ document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('clic
   renderLocation();
   renderWifiNow();
   refreshPushUi();
+  renderCarsList(true);
 }));
 applyI18n();
 renderLangPage();
@@ -1007,8 +1390,8 @@ function onMasterPasswordResult(msg) {
   clearTimeout(idTimer);
   if (msg.ok) {
     // Keyingi ulanishda yangi ID bilan kiriladi - aks holda server rad etardi.
-    state.creds.id = pendingNewId;
-    saveCreds(state.creds);
+    state.car.id = pendingNewId;
+    saveCars();
     ['idOld', 'idNew', 'idNew2'].forEach((id) => { $(id).value = ''; });
     toast(t('idChanged'));
   } else {
@@ -1148,6 +1531,13 @@ async function refreshPushUi(note, resend = false) {
   btn.hidden = false;
 }
 
+// Bitta brauzer obunasi hamma mashinalar loginiga yoziladi - har biridan ogohlantirish keladi.
+async function pushResend(c) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const sub = await pushSubscription();
+  if (sub) carSend(c, { type: 'push_subscribe', subscription: sub.toJSON() });
+}
+
 $('pushBtn').addEventListener('click', async () => {
   // iOS ruxsat so'rovini faqat foydalanuvchi bosganda ko'rsatadi.
   try {
@@ -1161,6 +1551,7 @@ $('pushBtn').addEventListener('click', async () => {
       applicationServerKey: urlB64ToUint8Array(state.pushPublicKey),
     });
     send({ type: 'push_subscribe', subscription: sub.toJSON() });
+    cars.forEach((c) => { if (c !== state.car) carSend(c, { type: 'push_subscribe', subscription: sub.toJSON() }); });
     $('pushStatus').textContent = t('pushSaving');
   } catch (err) {
     toast(t('pushFailed') + ': ' + (err && err.message ? err.message : err), true);
@@ -1240,30 +1631,38 @@ function stopRing(hideBox = true) {
 }
 $('ringStop').addEventListener('click', () => {
   stopRing();
+  const c = ringCar && cars.includes(ringCar) ? ringCar : state.car;
+  ringCar = null;
   // Dvigatel qizib ketdi - blok ogohlantirishni 10 daqiqa (yoki harorat tushib qayta ko'tarilguncha) takrorlamaydi.
-  if (state.ringOverheat) { send({ type: 'cmd', cmd: 'OverheatMute' }); state.overheatMutedAt = Date.now(); }
+  if (state.ringOverheat && c) { carSend(c, { type: 'cmd', cmd: 'OverheatMute' }); c.overheatMutedAt = Date.now(); }
   state.ringOverheat = false;
+  // Boshqa mashinaning signali edi - o'sha mashina ochiladi.
+  if (c && c !== state.car) switchCar(c);
 });
 $('ringTest').addEventListener('click', () => startRing(t('ringTestText')));
 
 // iOS fonda WebSocket'ni uzadi - ilovaga qaytganda darhol qayta ulanamiz.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { stopRing(false); state.hiddenAt = Date.now(); }
-  if (document.visibilityState === 'visible' && state.creds) {
-    state.reconnectDelay = 0;
+  if (document.visibilityState === 'visible' && cars.length) {
     const longHidden = state.hiddenAt && Date.now() - state.hiddenAt > 3000;
-    const alive = state.ws && state.ws.readyState === WebSocket.OPEN && state.authed;
-    if (state.ws && (!alive || longHidden)) {
-      const old = state.ws;
-      state.ws = null;
-      state.authed = false;
-      try { old.close(); } catch { /* e'tiborsiz */ }
+    for (const c of cars) {
+      if (c.error) continue;
+      c.reconnectDelay = 0;
+      const alive = c.ws && c.ws.readyState === WebSocket.OPEN && c.authed;
+      if (c.ws && (!alive || longHidden)) {
+        const old = c.ws;
+        c.ws = null;
+        c.authed = false;
+        try { old.close(); } catch { /* e'tiborsiz */ }
+      }
+      if (!c.ws) connectCar(c);
+      else if (c === state.car) send({ type: 'cmd', cmd: 'RequestStatus' });
     }
-    if (!state.ws) connect();
-    else send({ type: 'cmd', cmd: 'RequestStatus' });
+    updateConnPill();
   }
 });
-window.addEventListener('online', () => { if (state.creds && !state.ws) connect(); });
+window.addEventListener('online', () => { connectAll(); });
 // iOS bosh ekranni barmoq bilan tortganda "rezinadek" surib yubormasin (Android
 // ilovadagidek qotib tursin). Surilishi kerak bo'lgan joylar: AUX qatori (yonga),
 // ichki sahifalar va oynalar.
@@ -1295,12 +1694,44 @@ window.addEventListener('orientationchange', () => setTimeout(applyRotationLock,
 if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', applyRotationLock);
 applyRotationLock();
 
-state.creds = loadCreds();
-if (state.creds) {
-  enterMain();
-  connect();
-} else {
-  showView('login');
+// Bildirishnoma bosilganda (service worker) - o'sha mashina ochiladi.
+function openCarByLogin(login) {
+  const c = cars.find((x) => x.login === login);
+  if (c && c !== state.car) switchCar(c);
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'openCar' && typeof e.data.login === 'string') openCarByLogin(e.data.login);
+  });
+}
+
+// Ilova bildirishnomadan ochilgan: ./#car=LOGIN (heshdagi qism serverga yuborilmaydi).
+function takeCarFromHash() {
+  const m = /^#car=(.+)$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  try { return decodeURIComponent(m[1]); } catch { return null; }
+}
+window.addEventListener('hashchange', () => {
+  const want = takeCarFromHash();
+  if (want) openCarByLogin(want);
+});
+
+{
+  const first = loadCars();
+  const want = takeCarFromHash();
+  const start = cars.find((c) => c.login === want) || first;
+  if (start) {
+    bindCar(start);
+    saveCars();  // eski (bitta mashinali) saqlanganni yangi ro'yxatga o'tkazadi
+    applyAuxIcons();
+    enterMain();
+    connectCar(start);
+    // Boshqalari biroz keyin - ekrandagi mashina birinchi ulansin.
+    setTimeout(connectAll, 400);
+  } else {
+    showView('login');
+  }
 }
 
 
@@ -1334,8 +1765,8 @@ function wmError(text) {
 function wmSend(obj) {
   if (wm.busy) return false;
   const rid = Math.random().toString(36).slice(2, 10);
-  if (!state.deviceOnline || !send({ type: 'cmd', code: wm.code, rid, ...obj })) {
-    wmError(state.authed ? t('wmOffline') : t('noServer'));
+  if (!carLive(state.car) || !send({ type: 'cmd', code: wm.code, rid, ...obj })) {
+    wmError(state.car && state.car.authed ? t('wmOffline') : t('noServer'));
     return false;
   }
   wm.rid = rid;

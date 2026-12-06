@@ -219,6 +219,25 @@ const I18N = {
   auxPick: ['Funksiyani tanlang', 'Выберите функцию', 'Choose a function'],
   auxPickN: ['AUX {0}: funksiyani tanlang', 'AUX {0}: выберите функцию', 'AUX {0}: choose a function'],
   logoutAsk: ['Hisobdan chiqish? Bu telefonga ogohlantirishlar kelmay qoladi.', 'Выйти из аккаунта? На этот телефон перестанут приходить оповещения.', 'Log out? This phone will stop receiving alerts.'],
+
+  // Mashinalarim (bitta telefonda bir nechta mashina)
+  myCars: ['Mashinalarim', 'Мои машины', 'My cars'],
+  carsHint: ["Mashina nomiga bosing - o'sha mashina ochiladi. Ogohlantirishlar hamma mashinadan keladi.", 'Нажмите на машину, чтобы открыть её. Оповещения приходят со всех машин.', 'Tap a car to open it. Alerts come from all cars.'],
+  carAddTitle: ["Mashina qo'shish", 'Добавить машину', 'Add a car'],
+  carNameLabel: ['Nomi (masalan: Malibu oq)', 'Название (например: Malibu белый)', 'Name (e.g. White Malibu)'],
+  passwordLabel: ['Parol', 'Пароль', 'Password'],
+  carAdd: ["Qo'shish", 'Добавить', 'Add'],
+  carChecking: ['Tekshirilmoqda…', 'Проверка…', 'Checking…'],
+  carAddEmpty: ["Login, parol va ID ni to'liq kiriting.", 'Введите логин, пароль и ID полностью.', 'Enter the login, password and ID.'],
+  carsFull: ["Ko'pi bilan {0} ta mashina qo'shish mumkin.", 'Можно добавить не более {0} машин.', 'You can add up to {0} cars.'],
+  carAdded: ["{0} qo'shildi", '{0} добавлена', '{0} added'],
+  carUpdated: ['{0}: ma\'lumotlar yangilandi', '{0}: данные обновлены', '{0}: details updated'],
+  carRename: ["Nomini o'zgartirish", 'Переименовать', 'Rename'],
+  carRemove: ["Ro'yxatdan o'chirish", 'Удалить из списка', 'Remove from the list'],
+  carRemoveAsk: ["«{0}» ro'yxatdan o'chirilsinmi? Bu mashina ogohlantirishlari bu telefonga kelmay qoladi. Qayta qo'shish uchun login, parol va ID kerak.", 'Удалить «{0}» из списка? Оповещения этой машины перестанут приходить на этот телефон. Для повторного добавления нужны логин, пароль и ID.', 'Remove “{0}” from the list? This phone will stop receiving its alerts. To add it again you will need the login, password and ID.'],
+  carCurrent: [' (ochiq)', ' (открыта)', ' (open)'],
+  carConnecting: ['ulanmoqda…', 'подключение…', 'connecting…'],
+  carOffline: ['oflayn', 'офлайн', 'offline'],
 };
 
 function loadLang() {

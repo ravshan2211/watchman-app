@@ -168,6 +168,18 @@ button { font: inherit; }
 .tb-btn.back { font-size: 40px; line-height: 1; padding: 0 12px 6px 4px; font-weight: 300; }
 .tb-title { flex: 1; font-size: 26px; font-weight: 800; font-style: italic; letter-spacing: 0.02em; }
 .tb-title.plain { font-style: normal; font-weight: 700; }
+/* Bosh ekran sarlavhasi: 1 mashina - "WATCHMAN" (oddiy matn), 2+ - mashina nomi va ▾ (tugma). */
+.car-title {
+  position: relative; min-width: 0; border: 0; background: none; color: #fff; padding: 0;
+  font-family: inherit; text-align: left; display: flex; align-items: center; gap: 6px; cursor: default;
+}
+.car-title:disabled { opacity: 1; }
+.car-title #carTitleText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-title-arrow { display: none; font-size: 18px; font-style: normal; opacity: 0.8; }
+.car-title.multi { cursor: pointer; font-size: 22px; }
+.car-title.multi .car-title-arrow { display: inline; }
+.car-title-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; flex: none; }
+.car-title:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
 /* Ikonkalar: Android vektorlari maska sifatida - rangi mavzudan (currentColor). */
 .mask {
@@ -451,6 +463,28 @@ button { font: inherit; }
 }
 .pick-item .round { pointer-events: none; color: #09609f; background: #e0e0e0; }
 .pick-item[aria-pressed="true"] .round { box-shadow: 0 0 0 3px #ff871f; }
+/* ---------- Mashinalarim ---------- */
+.car-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.car-row { display: flex; align-items: stretch; gap: 6px; background: var(--card-bg); border-radius: 12px; overflow: hidden; }
+.car-row.current { box-shadow: inset 4px 0 0 #0b5fa0; }
+.car-pick {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  border: 0; background: none; color: var(--text); font: inherit; text-align: left;
+  padding: 14px 8px 14px 16px; cursor: pointer;
+}
+.car-pick span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.car-pick b { font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-pick small { font-size: 14px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-pick small.bad { color: #e00000; opacity: 1; }
+.car-dot { width: 12px; height: 12px; border-radius: 50%; background: #9e9e9e; flex: none; }
+.car-dot.on { background: #2e9d4f; }
+.car-dot.bad { background: #e00000; }
+.car-badge { font-style: normal; font-size: 13px; font-weight: 700; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #ff3b30; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.car-act { border: 0; background: none; color: var(--text); font-size: 22px; padding: 0 14px; cursor: pointer; opacity: 0.8; }
+.car-act.danger { color: #e00000; font-size: 28px; }
+.car-act:focus-visible, .car-pick:focus-visible { outline: 3px solid #0b5fa0; outline-offset: -3px; }
+#carRenameForm input { margin-top: 12px; }
+
 .dev-list { list-style: none; margin: 0; padding: 0; }
 .dev-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .dev-list li:first-child { border-top: 0; }

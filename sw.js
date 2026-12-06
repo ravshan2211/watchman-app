@@ -2,14 +2,14 @@
 // 1) ilova qobig'ini keshlaydi - internet sekin bo'lsa ham tez ochiladi;
 // 2) serverdan kelgan push-bildirishnomalarni ko'rsatadi (ilova yopiq bo'lsa ham).
 // index.html dagi ?v= bilan bir xil raqam - har yangilanishda ikkalasini oshiring.
-const CACHE = 'watchman-v44';
-importScripts('./i18n.js?v=44');  // trEvent(), LANGS, PREFS_CACHE (tanlangan til)
+const CACHE = 'watchman-v45';
+importScripts('./i18n.js?v=45');  // trEvent(), LANGS, PREFS_CACHE (tanlangan til)
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=44',
-  './i18n.js?v=44',
-  './app.js?v=44',
+  './styles.css?v=45',
+  './i18n.js?v=45',
+  './app.js?v=45',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
@@ -71,26 +71,46 @@ async function swLang() {
   } catch { return 'uz'; }
 }
 
+// Telefonda 2+ mashina bo'lsa - sarlavha oldiga mashina nomi (ilova './cars' ga yozadi).
+async function swCarName(login) {
+  if (!login) return '';
+  try {
+    const r = await (await caches.open(PREFS_CACHE)).match('./cars');
+    const v = r ? await r.json() : null;
+    return v && v.count > 1 && v.names ? (v.names[login] || login) : '';
+  } catch { return ''; }
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-  event.waitUntil(swLang().then((lang) => self.registration.showNotification(trEvent(data.title || 'WATCHMAN', lang), {
-    body: trEvent(data.body || 'Yangi xabar', lang),
-    icon: 'icons/icon-192.png',
-    badge: 'icons/icon-192.png',
-    tag: 'watchman-' + (data.ts || Date.now()),
-    data: { url: './' },
-  })));
+  const login = typeof data.login === 'string' ? data.login : '';
+  event.waitUntil(Promise.all([swLang(), swCarName(login)]).then(([lang, car]) => {
+    const title = trEvent(data.title || 'WATCHMAN', lang);
+    return self.registration.showNotification(car ? car + ' · ' + title : title, {
+      body: trEvent(data.body || 'Yangi xabar', lang),
+      icon: 'icons/icon-192.png',
+      badge: 'icons/icon-192.png',
+      tag: 'watchman-' + (data.ts || Date.now()),
+      data: { url: './', login },
+    });
+  }));
 });
 
+// Bosilganda ilova ochiladi va (bir nechta mashina bo'lsa) o'sha mashinaga o'tadi.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const login = (event.notification.data && event.notification.data.login) || '';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if ('focus' in c) return c.focus();
+        if ('focus' in c) {
+          if (login) c.postMessage({ type: 'openCar', login });
+          return c.focus();
+        }
       }
-      return self.clients.openWindow('./');
+      // Heshdagi qism (#...) serverga yuborilmaydi.
+      return self.clients.openWindow(login ? './#car=' + encodeURIComponent(login) : './');
     }),
   );
 });
