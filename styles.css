@@ -414,6 +414,8 @@ button { font: inherit; }
 .form-page input:focus { outline: 3px solid #0b5fa0; outline-offset: 1px; }
 .form-page .wide-btn { margin-top: 22px; }
 .form-error { color: #b00000; font-weight: 700; margin: 10px 0 0; }
+.loc-lock input { width: 100%; box-sizing: border-box; font-size: 18px; padding: 12px; border-radius: 10px; border: 1px solid #c9d3e0; background: #fff; color: #152033; margin-top: 4px; }
+.loc-lock p:first-child { margin-top: 0; }
 #mainView.dark .form-error { color: #ff6b6b; }
 .sec-title { font-size: 20px; margin: 22px 0 0; }
 .sec-title:first-child { margin-top: 4px; }
@@ -574,3 +576,29 @@ html[data-rot="-90"] body, html.app-locked[data-rot="-90"] body { top: 0; left: 
 .wm-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wm-pick small { display: block; font-weight: 400; font-size: 12px; opacity: 0.75; }
 .wm-tabs button:focus-visible, .wm-row button:focus-visible, .wm-pick button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* ---------- Bluetooth (yaqinda) va tugmalar (wmble.js) ---------- */
+.ble-body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 24px; }
+.ble-body .switch-row { margin-top: 10px; }
+.ble-state { font-size: 17px; font-weight: 700; }
+.ble-state.ok { color: var(--ok); }
+.ble-diag { white-space: pre-wrap; word-break: break-word; opacity: 0.8; }
+.ble-btn-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ble-btn-row {
+  width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.45); border-radius: 10px; padding: 10px 14px;
+  background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer;
+}
+.ble-btn-row b { font-size: 17px; grid-column: 1; }
+.ble-btn-row small { grid-column: 1; font-size: 13px; opacity: 0.8; }
+.ble-btn-row small.low { color: #c62828; opacity: 1; font-weight: 700; }
+.ble-btn-row .chev { grid-column: 2; grid-row: 1 / span 3; font-size: 28px; font-weight: 300; }
+.ble-btns .wide-btn { margin-top: 12px; border-radius: 8px; font-size: 18px; padding: 14px; }
+.ble-modal p { margin: 0 0 10px; }
+.ble-left { font-size: 28px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.ble-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 14px; font-weight: 600; }
+.ble-field input, .ble-field select {
+  font: inherit; font-size: 17px; font-weight: 400; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.5); background: var(--card-bg); color: var(--text);
+}
+.ble-del { width: 100%; margin-top: 10px; color: #c62828; }

@@ -32,6 +32,21 @@
     zoneIn: ['Kirganda xabar berish', 'Сообщать при въезде', 'Notify when the car enters'],
     zoneHint: ["Xaritani suring: hudud markazi - o'rtadagi nuqta", 'Двигайте карту: центр зоны - точка посередине',
       'Drag the map: the zone center is the dot in the middle'],
+    shapeCircle: ['Doira', 'Круг', 'Circle'],
+    shapePoly: ["Qo'lda chizish", 'Нарисовать', 'Draw by hand'],
+    polyHint: ["Burchak nuqtalarini barmoq bilan suring. Oq nuqtani sursangiz yangi burchak qo'shiladi. Burchakni bosib tanlang - keyin o'chirish mumkin.",
+      'Перетаскивайте углы пальцем. Потяните белую точку - добавится новый угол. Нажмите на угол, чтобы выбрать и удалить его.',
+      'Drag the corners with your finger. Drag a white dot to add a corner. Tap a corner to select it, then you can delete it.'],
+    polyDel: ["Tanlangan burchakni o'chirish", 'Удалить выбранный угол', 'Delete the selected corner'],
+    polyReset: ["Xarita o'rtasida qaytadan", 'Заново в центре карты', 'Start over in the map center'],
+    polyShape: ['{0} burchak', '{0} углов', '{0} corners'],
+    polyMax: ["Ko'pi bilan {0} ta burchak", 'Не более {0} углов', 'At most {0} corners'],
+    killOut: ['Chiqsa M KILL yoqilsin', 'При выезде включить M KILL', 'Turn M KILL on when the car leaves'],
+    killIn: ["Kirsa M KILL o'chirilsin", 'При въезде выключить M KILL', 'Turn M KILL off when the car enters'],
+    killNote: ["M KILL faqat mashina to'xtaganda (5 km/soatdan sekin) yoqiladi - yurib ketayotganda dvigatel o'chmaydi. Bosh ekrandagi MatorBlock tugmasi bilan o'chiriladi. Yangi dasturli S3 bloklarda ishlaydi.",
+      'M KILL включается только когда машина остановится (медленнее 5 км/ч) - на ходу двигатель не заглохнет. Выключается кнопкой MatorBlock на главном экране. Работает на S3-блоках с новой прошивкой.',
+      'M KILL turns on only once the car stops (below 5 km/h) - the engine is never cut while driving. Turn it off with the MatorBlock button on the home screen. Works on S3 units with the new firmware.'],
+    killTag: ['M KILL', 'M KILL', 'M KILL'],
     save: ['Saqlash', 'Сохранить', 'Save'],
     cancel: ['Bekor qilish', 'Отмена', 'Cancel'],
     edit: ["O'zgartirish", 'Изменить', 'Edit'],
@@ -39,6 +54,7 @@
     delAsk: ["«{0}» hududi o'chirilsinmi?", 'Удалить зону «{0}»?', 'Delete the zone «{0}»?'],
     saved: ['Saqlandi', 'Сохранено', 'Saved'],
     saveFail: ['Saqlanmadi', 'Не сохранено', 'Not saved'],
+    saveOld: ["Saqlanmadi: serverda qo'lda chizilgan hudud yo'q (server yangilanishi kerak)", 'Не сохранено: сервер не поддерживает нарисованные зоны (нужно обновить сервер)', 'Not saved: the server does not support drawn zones (it needs an update)'],
     inside: ['mashina hozir ichida', 'машина сейчас внутри', 'the car is inside now'],
     outside: ['mashina hozir tashqarida', 'машина сейчас снаружи', 'the car is outside now'],
     zoneMax: ["Ko'pi bilan {0} ta hudud", 'Не более {0} зон', 'At most {0} zones'],
@@ -167,6 +183,7 @@
 .wmg-btn{flex:1;min-height:42px;border-radius:10px;border:0;background:var(--btn,#e8eef7);color:var(--btn-fg,#152033);font-size:15px;cursor:pointer;padding:0 10px}
 .wmg-btn.pri{background:#1c4585;color:#fff;font-weight:600}
 .wmg-btn.dan{color:var(--danger,#c62828)}
+.wmg-btn:disabled{opacity:.45;cursor:default}
 .wmg-note{color:inherit;opacity:.8;font-size:13px}
 .wmg-item .wmg-note,.wmg-form .wmg-note{color:var(--muted,#5d6b80);opacity:1}
 .wmg-form{display:flex;flex-direction:column;gap:10px;background:var(--card,#fff);border:1px solid var(--line,#d9e0ea);border-radius:12px;padding:12px}
@@ -234,7 +251,9 @@
     msgEl.hidden = true;
     box.appendChild(msgEl);
 
-    const st = { lat: 41.3, lon: 69.25, z: 12, layers: { lines: [], circles: [], markers: [] }, cross: false };
+    const st = { lat: 41.3, lon: 69.25, z: 12, layers: { lines: [], circles: [], markers: [], polys: [] }, cross: false, handles: [] };
+    let hcb = {};
+    let hdrag = null;
     let raf = 0;
     const self = {};
 
@@ -328,6 +347,26 @@
         ctx.setLineDash([]);
         if (c.label) label(c.label, p.x, p.y - r - 6, c.color || '#2f72c9');
       }
+      for (const pg of L_.polys || []) {
+        if (!pg.pts || pg.pts.length < 2) continue;
+        ctx.beginPath();
+        let top = null;
+        pg.pts.forEach((q, i) => {
+          const p = project(q[0], q[1]);
+          if (!top || p.y < top.y) top = p;
+          if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = pg.fill || 'rgba(47,114,201,.15)';
+        ctx.fill();
+        ctx.lineWidth = pg.width || 2;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = pg.color || '#2f72c9';
+        if (pg.dash) ctx.setLineDash([6, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (pg.label) label(pg.label, top.x, top.y - 8, pg.color || '#2f72c9');
+      }
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (const ln of L_.lines) {
@@ -371,6 +410,28 @@
         }
         if (m.label) label(m.label, p.x, p.y - (m.size || 8) - 8, '#152033');
       }
+      for (const hd of st.handles) {
+        const p = project(hd.lat, hd.lon);
+        ctx.beginPath();
+        if (hd.kind === 'm') {
+          ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+          ctx.fillStyle = '#fff';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#ff8817';
+          ctx.stroke();
+          ctx.fillStyle = '#ff8817';
+          ctx.fillRect(p.x - 3.5, p.y - 1, 7, 2);
+          ctx.fillRect(p.x - 1, p.y - 3.5, 2, 7);
+        } else {
+          ctx.arc(p.x, p.y, hd.sel ? 12 : 10, 0, Math.PI * 2);
+          ctx.fillStyle = hd.sel ? '#c62828' : '#ff8817';
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#fff';
+          ctx.stroke();
+        }
+      }
       if (st.cross) {
         const x = w / 2, y = h / 2;
         ctx.strokeStyle = '#c62828';
@@ -401,12 +462,41 @@
     const ptrs = new Map();
     let pinch = null;
     function rel(e) { const r = box.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function hitHandle(p) {
+      let best = -1, bd = 26;
+      st.handles.forEach((hd, i) => {
+        const q = project(hd.lat, hd.lon);
+        const d = Math.hypot(q.x - p.x, q.y - p.y) + (hd.kind === 'm' ? 6 : 0);  // burchak ustun
+        if (d < bd) { bd = d; best = i; }
+      });
+      return best;
+    }
     cv.addEventListener('pointerdown', (e) => {
       cv.setPointerCapture(e.pointerId);
-      ptrs.set(e.pointerId, rel(e));
+      const p = rel(e);
+      if (!ptrs.size && !hdrag && st.handles.length) {
+        const i = hitHandle(p);
+        if (i >= 0) { hdrag = { id: e.pointerId, i, x: p.x, y: p.y, moved: false }; return; }
+      }
+      if (hdrag) {  // ikkinchi barmoq - kattalashtirish
+        ptrs.set(hdrag.id, { x: hdrag.x, y: hdrag.y });
+        if (hdrag.moved && hcb.end) hcb.end(hdrag.i);
+        hdrag = null;
+      }
+      ptrs.set(e.pointerId, p);
       pinch = null;
     });
     cv.addEventListener('pointermove', (e) => {
+      if (hdrag && e.pointerId === hdrag.id) {
+        const p = rel(e);
+        if (!hdrag.moved) {
+          if (Math.hypot(p.x - hdrag.x, p.y - hdrag.y) < 5) return;
+          hdrag.moved = true;
+          if (hcb.begin) { const j = hcb.begin(hdrag.i); if (typeof j === 'number') hdrag.i = j; }
+        }
+        if (hcb.drag) hcb.drag(hdrag.i, unproject(p.x, p.y));
+        return;
+      }
       if (!ptrs.has(e.pointerId)) return;
       const p = rel(e);
       if (ptrs.size === 1) {
@@ -429,7 +519,16 @@
         pinch = { d, mx, my };
       }
     });
-    const up = (e) => { ptrs.delete(e.pointerId); pinch = null; };
+    const up = (e) => {
+      if (hdrag && e.pointerId === hdrag.id) {
+        const h = hdrag;
+        hdrag = null;
+        if (!h.moved) { if (hcb.tap) hcb.tap(h.i); } else if (hcb.end) hcb.end(h.i);
+        return;
+      }
+      ptrs.delete(e.pointerId);
+      pinch = null;
+    };
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => {
@@ -446,7 +545,9 @@
     self.setView = (lat, lon, z) => { st.lat = lat; st.lon = lon; if (z) st.z = z; changed(); };
     self.center = () => ({ lat: st.lat, lon: st.lon });
     self.zoom = () => st.z;
-    self.set = (layers) => { st.layers = { lines: [], circles: [], markers: [], ...layers }; redraw(); };
+    self.set = (layers) => { st.layers = { lines: [], circles: [], markers: [], polys: [], ...layers }; redraw(); };
+    // Suriladigan nuqtalar: [{lat, lon, kind: 'v'|'m', sel}], cb {begin(i)->i, drag(i, {lat,lon}), end(i), tap(i)}.
+    self.handles = (list, cb) => { st.handles = list || []; if (cb) hcb = cb; if (!st.handles.length) hdrag = null; redraw(); };
     self.cross = (on) => { st.cross = !!on; redraw(); };
     self.message = (text) => { msgEl.textContent = text || ''; msgEl.hidden = !text; };
     self.addButton = (text, fn) => { const b = el('button', '', text); b.type = 'button'; b.onclick = fn; ctl.appendChild(b); return b; };
@@ -623,6 +724,20 @@
   }
   function sliderFromRadius(r) { return Math.round(100 * Math.log(Math.max(100, Math.min(20000, r)) / 100) / Math.log(200)); }
 
+  const ZONE_PTS_MAX = 40;
+  // Markaz atrofida n burchakli boshlang'ich shakl (r metr).
+  function polyAround(lat, lon, r, n) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI / 2 + i * 2 * Math.PI / n;
+      pts.push([lat + Math.sin(a) * r / 110540, lon + Math.cos(a) * r / (111320 * Math.cos(lat * Math.PI / 180))]);
+    }
+    return pts;
+  }
+  function polyCenter(pts) {
+    return { lat: pts.reduce((s, p) => s + p[0], 0) / pts.length, lon: pts.reduce((s, p) => s + p[1], 0) / pts.length };
+  }
+
   function openZones(container) {
     injectCss();
     closeAll();
@@ -656,7 +771,12 @@
     zn.map.message('');
     if (zn.saving) {
       zn.saving = false;
+      const exp = zn.expect;
+      zn.expect = null;
+      // Server javobida saqlangan hudud bo'lmasa (eski server qo'lda chizilganini tashlab yuboradi) - saqlanmadi.
+      const got = exp && zn.zones.find((z) => z.name === exp.name && (!exp.poly || Array.isArray(z.pts)));
       if (msg.error) host.toast(L('saveFail'), true);
+      else if (exp && !got) host.toast(L(exp.poly ? 'saveOld' : 'saveFail'), true);
       else { host.toast(L('saved')); zn.edit = null; }
     }
     renderZones();
@@ -665,7 +785,7 @@
 
   function fitZones() {
     const pts = [];
-    for (const z of zn.zones || []) pts.push(...circleBox(z.lat, z.lon, z.r));
+    for (const z of zn.zones || []) pts.push(...(z.pts || circleBox(z.lat, z.lon, z.r)));
     const c = host.carLoc && host.carLoc();
     if (c) pts.push([c.lat, c.lon]);
     if (pts.length > 1) zn.map.fit(pts, 16);
@@ -674,20 +794,62 @@
 
   function drawZones() {
     const circles = [];
+    const polys = [];
     const markers = [];
     for (const z of zn.zones || []) {
       if (zn.edit && zn.edit.id === z.id) continue;
-      circles.push({ lat: z.lat, lon: z.lon, r: z.r, label: z.name });
+      if (z.pts) polys.push({ pts: z.pts, label: z.name });
+      else circles.push({ lat: z.lat, lon: z.lon, r: z.r, label: z.name });
     }
-    if (zn.edit) {
+    const e = zn.edit;
+    const handles = [];
+    if (e && e.shape === 'poly' && e.pts) {
+      polys.push({ pts: e.pts, color: '#ff8817', fill: 'rgba(255,136,23,.18)', dash: true, label: e.name || '' });
+      e.pts.forEach((p, i) => handles.push({ lat: p[0], lon: p[1], kind: 'v', sel: i === e.sel }));
+      if (e.pts.length < ZONE_PTS_MAX) {
+        e.pts.forEach((p, i) => {
+          const q = e.pts[(i + 1) % e.pts.length];
+          handles.push({ lat: (p[0] + q[0]) / 2, lon: (p[1] + q[1]) / 2, kind: 'm' });
+        });
+      }
+    } else if (e) {
       const c = zn.map.center();
-      circles.push({ lat: c.lat, lon: c.lon, r: zn.edit.r, color: '#ff8817', fill: 'rgba(255,136,23,.18)', dash: true, label: zn.edit.name || '' });
+      circles.push({ lat: c.lat, lon: c.lon, r: e.r, color: '#ff8817', fill: 'rgba(255,136,23,.18)', dash: true, label: e.name || '' });
     }
     const car = host.carLoc && host.carLoc();
     if (car) markers.push({ lat: car.lat, lon: car.lon, color: '#2f72c9', size: 8 });
-    zn.map.set({ circles, markers });
-    zn.map.cross(!!zn.edit);
+    zn.map.set({ circles, polys, markers });
+    zn.map.handles(handles, polyCb);
+    zn.map.cross(!!e && e.shape !== 'poly');
   }
+
+  // Burchaklar: 0..n-1 - burchak, n..2n-1 - qirralar o'rtasi (surilsa yangi burchak bo'ladi).
+  const polyCb = {
+    begin(i) {
+      const e = zn.edit;
+      if (!e || e.shape !== 'poly') return i;
+      const n = e.pts.length;
+      if (i < n) { e.sel = i; return i; }
+      const k = i - n;
+      const p = e.pts[k], q = e.pts[(k + 1) % n];
+      e.pts.splice(k + 1, 0, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+      e.sel = k + 1;
+      return k + 1;
+    },
+    drag(i, ll) {
+      const e = zn.edit;
+      if (!e || e.shape !== 'poly' || i >= e.pts.length) return;
+      e.pts[i] = [ll.lat, ll.lon];
+      drawZones();
+    },
+    end() { renderZones(); },
+    tap(i) {
+      const e = zn.edit;
+      if (!e || e.shape !== 'poly' || i >= e.pts.length) return;
+      e.sel = e.sel === i ? -1 : i;
+      renderZones();
+    },
+  };
 
   function renderZones() {
     const body = zn.body;
@@ -699,11 +861,12 @@
     if (!zn.zones.length) list.appendChild(el('div', 'wmg-note', L('zoneNone')));
     zn.zones.forEach((z) => {
       const it = el('div', 'wmg-item');
-      it.appendChild(el('div', 't', `${z.name} · ${fmtDist(z.r)}`));
+      it.appendChild(el('div', 't', `${z.name} · ${z.pts ? L('polyShape', z.pts.length) : fmtDist(z.r)}`));
       const n = [z.onOut ? L('notifyOut') : '', z.onIn ? L('notifyIn') : ''].filter(Boolean).join(', ') || L('notifyNone');
       const where = z.st === 'in' ? L('inside') : z.st === 'out' ? L('outside') : '';
-      it.appendChild(el('div', 's', [n, where].filter(Boolean).join(' · ')));
-      it.onclick = () => zn.map.fit(circleBox(z.lat, z.lon, z.r), 17);
+      const kill = z.killOut || z.killIn ? L('killTag') : '';
+      it.appendChild(el('div', 's', [n, kill, where].filter(Boolean).join(' · ')));
+      it.onclick = () => zn.map.fit(z.pts || circleBox(z.lat, z.lon, z.r), 17);
       const row = el('div', 'wmg-row');
       const be = el('button', 'wmg-btn', L('edit'));
       const bd = el('button', 'wmg-btn dan', L('del'));
@@ -730,17 +893,49 @@
 
   function startEdit(z) {
     const c = host.carLoc && host.carLoc();
-    zn.edit = z ? { ...z } : { id: null, name: zn.zones.length ? '' : L('zoneDefName'), r: 300, onOut: true, onIn: false };
+    zn.edit = z ? { ...z, shape: z.pts ? 'poly' : 'circle', pts: z.pts ? z.pts.map((p) => p.slice()) : null, sel: -1 }
+      : { id: null, name: zn.zones.length ? '' : L('zoneDefName'), r: 300, onOut: true, onIn: false, killOut: false, killIn: false, shape: 'poly', pts: null, sel: -1 };
+    if (zn.edit.shape === 'poly' && !zn.edit.pts) {
+      const m = c || zn.map.center();
+      zn.edit.pts = polyAround(m.lat, m.lon, zn.edit.r, 6);
+    }
     if (z) zn.map.setView(z.lat, z.lon);
     else if (c) zn.map.setView(c.lat, c.lon);
     renderZones();
-    zn.map.fit(circleBox(zn.map.center().lat, zn.map.center().lon, zn.edit.r), 17);
+    if (zn.edit.shape === 'poly') zn.map.fit(zn.edit.pts, 17);
+    else zn.map.fit(circleBox(zn.map.center().lat, zn.map.center().lon, zn.edit.r), 17);
+  }
+  function setShape(shape) {
+    const e = zn.edit;
+    if (!e || e.shape === shape) return;
+    if (shape === 'poly') {
+      const m = zn.map.center();
+      e.pts = polyAround(m.lat, m.lon, e.r, 6);
+      e.sel = -1;
+      e.shape = 'poly';
+      renderZones();
+      zn.map.fit(e.pts, 17);
+    } else {
+      const m = polyCenter(e.pts);
+      e.shape = 'circle';
+      zn.map.setView(m.lat, m.lon);
+      renderZones();
+      zn.map.fit(circleBox(m.lat, m.lon, e.r), 17);
+    }
   }
 
   function renderEditor() {
     const e = zn.edit;
     const f = el('div', 'wmg-form');
-    f.appendChild(el('div', 'wmg-note', L('zoneHint')));
+    const sh = el('div', 'wmg-row');
+    for (const [k, txt] of [['poly', L('shapePoly')], ['circle', L('shapeCircle')]]) {
+      const b = el('button', 'wmg-btn' + (e.shape === k ? ' pri' : ''), txt);
+      b.type = 'button';
+      b.onclick = () => setShape(k);
+      sh.appendChild(b);
+    }
+    f.appendChild(sh);
+    f.appendChild(el('div', 'wmg-note', L(e.shape === 'poly' ? 'polyHint' : 'zoneHint')));
     const name = el('input');
     name.type = 'text';
     name.maxLength = 30;
@@ -756,7 +951,17 @@
     rs.value = sliderFromRadius(e.r);
     rs.oninput = () => { e.r = radiusFromSlider(Number(rs.value)); rl.textContent = L('zoneRadius', fmtDist(e.r)); drawZones(); };
     rs.onchange = () => { const c = zn.map.center(); zn.map.fit(circleBox(c.lat, c.lon, e.r), 17); };
-    f.append(rl, rs);
+    if (e.shape === 'poly') {
+      const pr = el('div', 'wmg-row');
+      const bdel = el('button', 'wmg-btn dan', L('polyDel'));
+      const brs = el('button', 'wmg-btn', L('polyReset'));
+      bdel.type = brs.type = 'button';
+      bdel.disabled = !(e.sel >= 0 && e.pts.length > 3);
+      bdel.onclick = () => { if (e.sel >= 0 && e.pts.length > 3) { e.pts.splice(e.sel, 1); e.sel = -1; renderZones(); } };
+      brs.onclick = () => { const m = zn.map.center(); e.pts = polyAround(m.lat, m.lon, e.r, 6); e.sel = -1; renderZones(); zn.map.fit(e.pts, 17); };
+      pr.append(bdel, brs);
+      f.appendChild(pr);
+    } else f.append(rl, rs);
     const ck = (key, prop) => {
       const lb = el('label', 'ck');
       const cb = el('input');
@@ -766,7 +971,8 @@
       lb.append(cb, el('span', '', L(key)));
       return lb;
     };
-    f.append(ck('zoneOut', 'onOut'), ck('zoneIn', 'onIn'));
+    f.append(ck('zoneOut', 'onOut'), ck('zoneIn', 'onIn'), ck('killOut', 'killOut'), ck('killIn', 'killIn'));
+    f.appendChild(el('div', 'wmg-note', L('killNote')));
     const row = el('div', 'wmg-row');
     const bs = el('button', 'wmg-btn pri', L('save'));
     const bc = el('button', 'wmg-btn', L('cancel'));
@@ -776,23 +982,29 @@
       const nm = (e.name || '').trim();
       if (!nm) { host.toast(L('nameNeeded'), true); name.focus(); return; }
       const c = zn.map.center();
-      const rec = { id: e.id || undefined, name: nm, lat: c.lat, lon: c.lon, r: e.r, onIn: !!e.onIn, onOut: !!e.onOut };
+      const flags = { onIn: !!e.onIn, onOut: !!e.onOut, killOut: !!e.killOut, killIn: !!e.killIn };
+      const rec = e.shape === 'poly' ? { id: e.id || undefined, name: nm, pts: e.pts.map((p) => [p[0], p[1]]), ...flags }
+        : { id: e.id || undefined, name: nm, lat: c.lat, lon: c.lon, r: e.r, ...flags };
       const list = zn.zones.filter((x) => x.id !== e.id || !e.id).map(strip);
       if (e.id) {
         const i = zn.zones.findIndex((x) => x.id === e.id);
         list.splice(i < 0 ? list.length : i, 0, rec);
       } else list.push(rec);
-      saveZones(list);
+      saveZones(list, { name: nm.slice(0, 30), poly: e.shape === 'poly' });
     };
     row.append(bs, bc);
     f.appendChild(row);
     zn.body.appendChild(f);
   }
 
-  function strip(z) { return { id: z.id, name: z.name, lat: z.lat, lon: z.lon, r: z.r, onIn: !!z.onIn, onOut: !!z.onOut }; }
+  function strip(z) {
+    const flags = { onIn: !!z.onIn, onOut: !!z.onOut, killOut: !!z.killOut, killIn: !!z.killIn };
+    return z.pts ? { id: z.id, name: z.name, pts: z.pts, ...flags } : { id: z.id, name: z.name, lat: z.lat, lon: z.lon, r: z.r, ...flags };
+  }
 
-  function saveZones(list) {
+  function saveZones(list, expect) {
     zn.saving = true;
+    zn.expect = expect || null;
     if (!host.send({ type: 'zones_set', zones: list.map((z) => (z.st !== undefined ? strip(z) : z)) })) {
       zn.saving = false;
       host.toast(L('noServer'), true);

@@ -188,6 +188,9 @@ const I18N = {
   devPhone: ['Telefon', 'Телефон', 'Phone'],
   devAsk: ['"{0}" hisobdan o\'chirilsinmi? Tasdiqlash uchun ID ni kiriting.', 'Удалить «{0}» из аккаунта? Для подтверждения введите ID.', 'Remove "{0}" from the account? Enter the ID to confirm.'],
   devEnterId: ['ID ni kiriting', 'Введите ID', 'Enter the ID'],
+  locIdAsk: ["Joylashuvni ko'rish uchun ID ni kiriting", 'Чтобы открыть местоположение, введите ID', 'Enter the ID to open the location'],
+  locIdOpen: ['Ochish', 'Открыть', 'Open'],
+  locIdLocked: ["Ko'p marta xato kiritildi - {0} daqiqadan keyin urinib ko'ring", 'Слишком много ошибок — попробуйте через {0} мин', 'Too many attempts - try again in {0} min'],
   devRemoved: ["Qurilma o'chirildi", 'Устройство удалено', 'Device removed'],
   devFailed: ["O'chirib bo'lmadi", 'Не удалось удалить', 'Could not remove'],
   devWrongId: ["ID noto'g'ri", 'Неверный ID', 'Wrong ID'],
@@ -293,6 +296,7 @@ function setLang(lang) {
 // Firmware va server o'zbekcha matn yuboradi - ilova uni tanlangan tilga o'giradi.
 // Noma'lum matn o'zgarmasdan ko'rsatiladi. Kalitlar kichik harfda solishtiriladi.
 const EVENT_EXACT = {
+  "mashina to'xtadi - m kill yoqildi (geozona)": ['Машина остановилась - M KILL включён (геозона)', 'The car stopped - M KILL turned on (geozone)'],
   "qo'riqlashdagi mashina joyidan siljidi (evakuator?)": ['Машина на охране сдвинулась с места (эвакуатор?)', 'The armed car has moved from its spot (tow truck?)'],
   "qo'riqlashdagi mashina harakatlanmoqda (evakuator yoki o'g'irlik?)": ['Машина на охране движется (эвакуатор или угон?)', 'The armed car is moving (tow truck or theft?)'],
   'yopish tugmasi bosildi': ['Нажата кнопка «Закрыть»', 'Lock button pressed'],
@@ -349,6 +353,9 @@ const EVENT_REASONS = {
 const EVENT_PATTERNS = [
   [/^Mashina «(.+)» hududidan chiqdi$/i, ['Машина покинула зону «{1}»', 'The car left the zone «{1}»']],
   [/^Mashina «(.+)» hududiga kirdi$/i, ['Машина въехала в зону «{1}»', 'The car entered the zone «{1}»']],
+  [/^«(.+)» hududi: to'xtaganda M KILL yoqiladi$/i, ['Зона «{1}»: M KILL включится, когда машина остановится', 'Zone «{1}»: M KILL will turn on when the car stops']],
+  [/^«(.+)» hududi: M KILL o'chirildi$/i, ['Зона «{1}»: M KILL выключен', 'Zone «{1}»: M KILL turned off']],
+  [/^«(.+)» hududi: M KILL buyrug'i yuborilmadi - mashina oflayn$/i, ['Зона «{1}»: команда M KILL не отправлена - машина офлайн', 'Zone «{1}»: M KILL command not sent - the car is offline']],
   [/^Mashina tezligi (\d+) km\/soat \(chegara (\d+) km\/soat\)$/i, ['Скорость машины {1} км/ч (порог {2} км/ч)', 'Car speed {1} km/h (limit {2} km/h)']],
   [/^Moy almashtirish vaqti keldi: oxirgisidan beri (\d+) km yurildi$/i, ['Пора менять масло: после последней замены пройдено {1} км', 'Time for an oil change: {1} km since the last one']],
   [/^AUX(\d) tugmasi bosildi$/i, ['Нажата кнопка AUX{1}', 'AUX{1} button pressed']],

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=49">
+<link rel="stylesheet" href="styles.css?v=52">
 </head>
 <body>
 
@@ -119,6 +119,7 @@
         <button class="menu-item" data-page="general" data-i18n="settings">Sozlamalar <span>›</span></button>
         <button class="menu-item" data-page="wm">WATCHMAN <span>›</span></button>
         <button class="menu-item" data-page="location" data-i18n="location">Joylashuv <span>›</span></button>
+        <button class="menu-item" data-page="ble">Bluetooth <span>›</span></button>
         <button class="menu-item" data-page="push" data-i18n="push">Bildirishnomalar <span>›</span></button>
         <button class="menu-item" data-page="language" data-i18n="language">Language <span>›</span></button>
         <button id="logoutBtn" class="menu-item danger" data-i18n="logout">Chiqish</button>
@@ -156,6 +157,14 @@
   <section id="page-location" class="page" hidden>
     <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain" data-i18n="location">Joylashuv</div></header>
     <div class="page-body">
+      <!-- Joylashuv ID bilan ochiladi (2026-12-15) -->
+      <form id="locLockForm" class="plain-card loc-lock" novalidate>
+        <p data-i18n="locIdAsk">Joylashuvni ko'rish uchun ID ni kiriting</p>
+        <input id="locLockId" type="password" autocomplete="off" aria-label="ID" placeholder="ID">
+        <p id="locLockError" class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn primary wide" data-i18n="locIdOpen">Ochish</button>
+      </form>
+      <div id="locContent" hidden>
       <button id="locRefresh" class="wide-btn" data-i18n="refresh">Yangilash</button>
       <div class="plain-card">
         <p id="locText" class="muted" data-i18n="locNone">Hali aniqlanmagan</p>
@@ -174,6 +183,7 @@
       </div>
       <div class="row">
         <button class="wide-btn light" data-page="drive" data-i18n="drive">Probeg va tezlik</button>
+      </div>
       </div>
     </div>
   </section>
@@ -388,6 +398,12 @@
     </div>
   </section>
 
+  <!-- Bluetooth (yaqinda) va tugmalar (wmble.js) -->
+  <section id="page-ble" class="page" hidden>
+    <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain">Bluetooth</div></header>
+    <div class="page-body"><div id="bleBody" class="ble-body"></div></div>
+  </section>
+
   <!-- Bildirishnomalar -->
   <section id="page-push" class="page" hidden>
     <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain" data-i18n="push">Bildirishnomalar</div></header>
@@ -476,8 +492,9 @@
   </div>
 </div>
 
-<script src="i18n.js?v=49"></script>
-<script src="wmgeo.js?v=49"></script>
-<script src="app.js?v=49"></script>
+<script src="i18n.js?v=52"></script>
+<script src="wmgeo.js?v=52"></script>
+<script src="wmble.js?v=52"></script>
+<script src="app.js?v=52"></script>
 </body>
 </html>

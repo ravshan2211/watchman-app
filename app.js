@@ -143,7 +143,9 @@ function setConn(kind, text) {
   p.setAttribute('aria-label', text);
   p.title = text;
   const live = carLive(state.car);
-  document.querySelectorAll('[data-cmd]').forEach((b) => { b.disabled = !live; });
+  // Bluetooth kaliti bor (iPhone ilovasi) - internet yo'q bo'lsa ham tugmalar ishlaydi (mashina yonida).
+  const ble = !live && WMBle.offlineOk();
+  document.querySelectorAll('[data-cmd]').forEach((b) => { b.disabled = !live && !ble; });
   $('locRefresh').disabled = !live || !!state.locPendingTimer;
 }
 function carLive(c) { return !!(c && c.authed && c.deviceOnline); }
@@ -151,6 +153,7 @@ function carLive(c) { return !!(c && c.authed && c.deviceOnline); }
 function updateConnPill() {
   const c = state.car;
   if (c && c.error) setConn('bad', c.error);
+  else if (c && !carLive(c) && WMBle.linked()) setConn('ok', 'Bluetooth');
   else if (!c || !c.authed) setConn('wait', 'Ulanmoqda…');
   else if (!c.deviceOnline) setConn('bad', 'Mashina oflayn');
   else setConn('ok', 'Mashina onlayn');
@@ -579,6 +582,7 @@ function handleMessage(msg) {
       if (msg.online) {
         send({ type: 'cmd', cmd: 'RequestStatus' });
       }
+      WMBle.onCarState();
       break;
     case 'push_config':
       state.pushPublicKey = msg.publicKey;
@@ -592,6 +596,11 @@ function handleMessage(msg) {
       updateConnPill();
       renderStatus();
       if (!$('page-general').hidden) renderWifiNow();
+      WMBle.onCarState();
+      break;
+    case 'ble_bind':
+    case 'btn_list':
+      WMBle.onMessage(msg);
       break;
     case 'alert':
     case 'notice':
@@ -681,6 +690,7 @@ function bindCar(c) {
   state.location = c.location;
   c.unseen = 0;
   if (!Object.keys(c.status).length) loadLastStatus(c);
+  WMBle.carChanged();  // eski mashina bilan Bluetooth aloqa uziladi, yangisiga avto-ulanish
 }
 
 function enterMain() {
@@ -723,6 +733,7 @@ function switchCar(c) {
 // Ro'yxatdan olib tashlash (ulanishni yopish va saqlanganlarni o'chirish).
 function removeCarLocal(c) {
   disconnectCar(c);
+  WMBle.forget(c.login);
   const i = cars.indexOf(c);
   if (i >= 0) cars.splice(i, 1);
   try {
@@ -966,6 +977,12 @@ document.addEventListener('click', async (e) => {
   if (!btn || btn.disabled) return;
   const cmd = btn.dataset.cmd;
   if (btn.dataset.confirm && !(await askConfirm(btn.dataset.confirm))) return;
+  // Mashina yonida (Bluetooth ulangan) yoki internet yo'q - Bluetooth orqali (xabarni WMBle o'zi ko'rsatadi).
+  if (WMBle.trySend(cmd)) {
+    if (cmd === 'EngineStart') onEngineButtonSent();
+    if (navigator.vibrate) navigator.vibrate(30);
+    return;
+  }
   if (send({ type: 'cmd', cmd })) {
     if (cmd === 'EngineStart') onEngineButtonSent();
     toast('Yuborildi: ' + (btn.getAttribute('aria-label') || btn.textContent).replace(/\s+/g, ' ').trim());
@@ -1016,11 +1033,86 @@ WMGeo.init({
   confirm: (text) => askConfirm(text),
 });
 
+// Bluetooth (yaqinda) va tugmalar (wmble.js) - ekrandagi mashina uchun.
+WMBle.init({
+  send: (obj) => send(obj),
+  lang: () => currentLang,
+  toast: (text, isErr) => toast(text, isErr),
+  confirm: (text) => askConfirm(text),
+  login: () => (state.car ? state.car.login : null),
+  live: () => carLive(state.car),
+  onStatus: (st) => {
+    // Bluetooth javobidagi qisqa holat (blokning asosiy ko'rsatkichlari) - ustiga qo'shiladi.
+    const c = state.car;
+    if (!c) return;
+    Object.assign(c.status, st);
+    c.statusAt = state.statusAt = Date.now();
+    saveLastStatus(c);
+    renderStatus();
+  },
+  onLink: () => updateConnPill(),
+});
+
+// ---------------- Joylashuv ID bilan (2026-12-15) ----------------
+// Joylashuv sahifasi (va undagi yo'l tarixi / geozonalar / probeg) shu mashinaning ID si bilan ochiladi:
+// telefondagi ID bilan solishtiriladi. Sahifadan chiqilganda yoki mashina almashganda yana yopiladi.
+// 5 marta xato - 5 daqiqa kutish (telefonda eslab qolinadi).
+const LOC_MAX_FAILS = 5;
+const LOC_LOCK_MS = 5 * 60 * 1000;
+let locOpenFor = null;  // qaysi mashina uchun ochilgan
+function locFails() {
+  try { const s = JSON.parse(localStorage.getItem('watchman.locLock')); if (s && typeof s === 'object') return s; } catch {}
+  return { n: 0, until: 0 };
+}
+function locLock() {
+  locOpenFor = null;
+  $('locContent').hidden = true;
+  $('locLockForm').hidden = false;
+  $('locLockId').value = '';
+  $('locLockError').hidden = true;
+}
+function locError(text) {
+  $('locLockError').textContent = text;
+  $('locLockError').hidden = false;
+}
+$('locLockForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const s = locFails();
+  const now = Date.now();
+  if (s.until > now) { $('locLockId').value = ''; locError(t('locIdLocked', Math.ceil((s.until - now) / 60000))); return; }
+  const id = $('locLockId').value;
+  if (!id) { locError(t('devEnterId')); return; }
+  const car = state.car;
+  if (car && car.id && id === car.id) {
+    localStorage.removeItem('watchman.locLock');
+    locOpenFor = car;
+    $('locLockForm').hidden = true;
+    $('locContent').hidden = false;
+    $('locLockId').value = '';
+    return;
+  }
+  s.n = (s.n || 0) + 1;
+  s.until = 0;
+  if (s.n >= LOC_MAX_FAILS) { s.n = 0; s.until = now + LOC_LOCK_MS; }
+  localStorage.setItem('watchman.locLock', JSON.stringify(s));
+  $('locLockId').value = '';
+  locError(s.until ? t('locIdLocked', Math.ceil(LOC_LOCK_MS / 60000)) : t('devWrongId'));
+});
+const LOC_PAGES = ['location', 'track', 'zones', 'drive'];
+// Mashina almashgan bo'lsa ochiq joylashuv sahifalari yopiladi.
+function locCheckCar() {
+  if (!locOpenFor || locOpenFor === state.car) return;
+  locOpenFor = null;
+  while (pageStack.some((p) => LOC_PAGES.includes(p))) closePage();
+  locLock();
+}
+
 // ---------------- Sahifalar (Android: ☰ -> Sozlamalar -> ...) ----------------
 const pageStack = [];
 function openPage(name) {
   const el = $('page-' + name);
   if (!el) return;
+  if ((name === 'track' || name === 'zones' || name === 'drive') && (!locOpenFor || locOpenFor !== state.car)) return;
   pageStack.forEach((p) => { $('page-' + p).hidden = true; });
   pageStack.push(name);
   el.hidden = false;
@@ -1039,15 +1131,20 @@ function openPage(name) {
   if (name === 'track') WMGeo.openTrack($('trackBody'));
   if (name === 'zones') WMGeo.openZones($('zonesBody'));
   if (name === 'drive') WMGeo.openDrive($('driveBody'));
+  if (name === 'ble') WMBle.open($('bleBody'));
   if (name === 'cars') { renderCarsList(true); $('carAddError').hidden = true; }
+  if (name === 'location') { locLock(); setTimeout(() => $('locLockId').focus(), 60); }
 }
 function closePage() {
   const cur = pageStack.pop();
   if (cur) $('page-' + cur).hidden = true;
   if (cur === 'wm') wmClose();
   if (cur === 'track' || cur === 'zones' || cur === 'drive') WMGeo.close();
+  if (cur === 'ble') WMBle.close();
+  if (cur === 'location') locLock();
   const prev = pageStack[pageStack.length - 1];
   if (prev) $('page-' + prev).hidden = false;
+  if (prev && LOC_PAGES.includes(prev)) locCheckCar();
 }
 function closeAllPages() {
   while (pageStack.length) closePage();
