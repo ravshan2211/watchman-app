@@ -37,6 +37,9 @@ const I18N = {
   autostart: ['Avtozapusk', 'Автозапуск', 'Remote start'],
   history: ['Komandalar', 'Команды', 'Commands'],
   location: ['Joylashuv', 'Местоположение', 'Location'],
+  track: ["Yo'l tarixi", 'История поездок', 'Trip history'],
+  zones: ['Geozonalar', 'Геозоны', 'Geofences'],
+  drive: ['Probeg va tezlik', 'Пробег и скорость', 'Mileage and speed'],
   push: ['Bildirishnomalar', 'Уведомления', 'Notifications'],
   language: ['Til', 'Язык', 'Language'],
   logout: ['Chiqish', 'Выйти', 'Log out'],
@@ -290,6 +293,8 @@ function setLang(lang) {
 // Firmware va server o'zbekcha matn yuboradi - ilova uni tanlangan tilga o'giradi.
 // Noma'lum matn o'zgarmasdan ko'rsatiladi. Kalitlar kichik harfda solishtiriladi.
 const EVENT_EXACT = {
+  "qo'riqlashdagi mashina joyidan siljidi (evakuator?)": ['Машина на охране сдвинулась с места (эвакуатор?)', 'The armed car has moved from its spot (tow truck?)'],
+  "qo'riqlashdagi mashina harakatlanmoqda (evakuator yoki o'g'irlik?)": ['Машина на охране движется (эвакуатор или угон?)', 'The armed car is moving (tow truck or theft?)'],
   'yopish tugmasi bosildi': ['Нажата кнопка «Закрыть»', 'Lock button pressed'],
   'ochish tugmasi bosildi': ['Нажата кнопка «Открыть»', 'Unlock button pressed'],
   'zavod tugmasi bosildi': ['Нажата кнопка запуска', 'Engine start button pressed'],
@@ -342,6 +347,10 @@ const EVENT_REASONS = {
 };
 // {1}, {2} ... - topilgan qism; {r1}, {r2} ... - sabab sifatida tarjima qilinadi.
 const EVENT_PATTERNS = [
+  [/^Mashina «(.+)» hududidan chiqdi$/i, ['Машина покинула зону «{1}»', 'The car left the zone «{1}»']],
+  [/^Mashina «(.+)» hududiga kirdi$/i, ['Машина въехала в зону «{1}»', 'The car entered the zone «{1}»']],
+  [/^Mashina tezligi (\d+) km\/soat \(chegara (\d+) km\/soat\)$/i, ['Скорость машины {1} км/ч (порог {2} км/ч)', 'Car speed {1} km/h (limit {2} km/h)']],
+  [/^Moy almashtirish vaqti keldi: oxirgisidan beri (\d+) km yurildi$/i, ['Пора менять масло: после последней замены пройдено {1} км', 'Time for an oil change: {1} km since the last one']],
   [/^AUX(\d) tugmasi bosildi$/i, ['Нажата кнопка AUX{1}', 'AUX{1} button pressed']],
   [/^Asosiy Wi-Fi topilmadi - zaxira (.+) tarmog'iga ulandi$/i, ['Основная сеть Wi-Fi не найдена — подключено к резервной {1}', 'Main Wi-Fi not found - connected to the backup network {1}']],
   [/^Budilnik (\d\d:\d\d) - avtozapusk$/i, ['Будильник {1} — автозапуск', 'Alarm {1} - remote start']],

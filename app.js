@@ -23,6 +23,14 @@ const FATAL_AUTH = {
   device_removed: "Bu telefon hisobdan o'chirilgan. Hisob egasi ID ni o'zgartirgach qayta kirish mumkin.",
 };
 
+// iOS ilova (App Store, Capacitor): xuddi shu kod ilova ichida ishlaydi. Push - veb-push emas,
+// Apple push (APNs): token serverga {type:'apns_subscribe'} bilan yuboriladi.
+const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+const NPush = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.PushNotifications : null;
+const APNS_TOKEN_KEY = 'watchman.apnsToken';
+let apnsToken = null;
+try { apnsToken = localStorage.getItem(APNS_TOKEN_KEY); } catch { apnsToken = null; }
+
 const $ = (id) => document.getElementById(id);
 // Bitta telefonda bir nechta mashina (2026-12-06): har mashinaning o'z ulanishi bor (cars[]),
 // ekrandagisi - state.car. status/alerts/location - state.car dagi obyektlarning o'zi
@@ -31,6 +39,7 @@ const state = {
   car: null,
   hiddenAt: 0,
   pushPublicKey: null,
+  apns: false,       // server Apple push yubora oladi (push_config.apns)
   status: {},
   statusAt: 0,
   alerts: [],
@@ -106,7 +115,7 @@ function deviceName() {
   const ua = navigator.userAgent;
   const kind = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad'
     : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'Kompyuter';
-  return kind + ' (veb-ilova)';
+  return NATIVE ? kind + ' (ilova)' : kind + ' (veb-ilova)';
 }
 
 // ---------------- Ko'rinish ----------------
@@ -494,6 +503,7 @@ function handleBackgroundMessage(c, msg) {
       break;
     case 'push_config':
       state.pushPublicKey = state.pushPublicKey || msg.publicKey;
+      state.apns = state.apns || !!msg.apns;
       pushResend(c);
       break;
     case 'status':
@@ -572,6 +582,7 @@ function handleMessage(msg) {
       break;
     case 'push_config':
       state.pushPublicKey = msg.publicKey;
+      state.apns = !!msg.apns;
       refreshPushUi(undefined, true);  // mavjud obunani serverga bir marta eslatamiz
       break;
     case 'status':
@@ -606,12 +617,18 @@ function handleMessage(msg) {
     case 'history':
       renderHistory(msg.events);
       break;
+    case 'track':
+    case 'zones':
+    case 'drive':
+      WMGeo.onMessage(msg);
+      break;
     case 'location':
       if (Number.isFinite(msg.lat) && Number.isFinite(msg.lon)) {
         state.location = c.location = { lat: msg.lat, lon: msg.lon, accuracy: msg.accuracy, ts: msg.ts || Date.now() };
         if (state.locPendingTimer) setLocPending(false);
         $('locError').hidden = true;
         renderLocation();
+        WMGeo.onMessage(msg);
       }
       break;
     case 'location_error':
@@ -725,11 +742,12 @@ async function pushSubscription() {
 
 // Mashinadan chiqish: shu mashina ogohlantirishlari bu telefonga kelmay qoladi.
 async function removeCar(c) {
-  const sub = await pushSubscription();
+  const sub = NATIVE ? null : await pushSubscription();
   const last = cars.length === 1;
   // Oxirgi mashina - brauzer obunasi ham bekor qilinadi (avvalgi "Chiqish" kabi).
   if (last && sub) { try { await sub.unsubscribe(); } catch { /* e'tiborsiz */ } }
-  carSend(c, { type: 'logout', pushEndpoint: sub ? sub.endpoint : null });
+  // iOS ilova: Apple token qoladi (boshqa mashinalar uchun), faqat shu login'dan o'chiriladi.
+  carSend(c, { type: 'logout', pushEndpoint: sub ? sub.endpoint : null, apnsToken: NATIVE ? apnsToken : null });
   const wasActive = c === state.car;
   removeCarLocal(c);
   if (!cars.length) { logoutLocal(); return; }
@@ -989,6 +1007,15 @@ function askConfirm(text) {
   });
 }
 
+// Yo'l tarixi va geozonalar (wmgeo.js) - ekrandagi mashina uchun.
+WMGeo.init({
+  send: (obj) => send(obj),
+  lang: () => currentLang,
+  carLoc: () => (state.location ? { lat: state.location.lat, lon: state.location.lon } : null),
+  toast: (text, isErr) => toast(text, isErr),
+  confirm: (text) => askConfirm(text),
+});
+
 // ---------------- Sahifalar (Android: ☰ -> Sozlamalar -> ...) ----------------
 const pageStack = [];
 function openPage(name) {
@@ -1009,12 +1036,16 @@ function openPage(name) {
   if (name === 'alarm') fillAlarmForm();
   if (name === 'general') renderWifiNow();
   if (name === 'wm') wmOpen();
+  if (name === 'track') WMGeo.openTrack($('trackBody'));
+  if (name === 'zones') WMGeo.openZones($('zonesBody'));
+  if (name === 'drive') WMGeo.openDrive($('driveBody'));
   if (name === 'cars') { renderCarsList(true); $('carAddError').hidden = true; }
 }
 function closePage() {
   const cur = pageStack.pop();
   if (cur) $('page-' + cur).hidden = true;
   if (cur === 'wm') wmClose();
+  if (cur === 'track' || cur === 'zones' || cur === 'drive') WMGeo.close();
   const prev = pageStack[pageStack.length - 1];
   if (prev) $('page-' + prev).hidden = false;
 }
@@ -1483,11 +1514,12 @@ function isIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent); }
 function isStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
 
 function showInstallHint() {
-  $('installHint').hidden = !(isIos() && !isStandalone());
+  $('installHint').hidden = NATIVE || !(isIos() && !isStandalone());
 }
 
 let swReg = null;
 async function registerSw() {
+  if (NATIVE) { nativePushInit(); return null; }  // ilova ichida service worker kerak emas
   if (!('serviceWorker' in navigator) || swReg) return swReg;
   try { swReg = await navigator.serviceWorker.register('sw.js'); } catch { swReg = null; }
   refreshPushUi();
@@ -1506,6 +1538,19 @@ async function refreshPushUi(note, resend = false) {
   const st = $('pushStatus');
   const btn = $('pushBtn');
   btn.hidden = true;
+  if (NATIVE) {
+    if (!state.apns) { st.textContent = t('pushNoServer'); return; }
+    const perm = await nativePushPermission();
+    if (perm === 'denied') { st.textContent = t('pushDenied'); return; }
+    if (perm === 'granted' && apnsToken) {
+      st.textContent = note || t('pushOn');
+      if (resend) send({ type: 'apns_subscribe', token: apnsToken });
+      return;
+    }
+    st.textContent = t('pushOff');
+    btn.hidden = false;
+    return;
+  }
   if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
     st.textContent = isIos() && !isStandalone()
       ? t('pushAddHome')
@@ -1533,12 +1578,28 @@ async function refreshPushUi(note, resend = false) {
 
 // Bitta brauzer obunasi hamma mashinalar loginiga yoziladi - har biridan ogohlantirish keladi.
 async function pushResend(c) {
+  if (NATIVE) {
+    if (apnsToken && await nativePushPermission() === 'granted') carSend(c, { type: 'apns_subscribe', token: apnsToken });
+    return;
+  }
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const sub = await pushSubscription();
   if (sub) carSend(c, { type: 'push_subscribe', subscription: sub.toJSON() });
 }
 
 $('pushBtn').addEventListener('click', async () => {
+  if (NATIVE) {
+    try {
+      const r = await NPush.requestPermissions();
+      if (r.receive !== 'granted') { refreshPushUi(); return; }
+      $('pushStatus').textContent = t('pushSaving');
+      await NPush.register();  // token 'registration' hodisasida keladi -> hamma mashinalarga
+    } catch (err) {
+      toast(t('pushFailed') + ': ' + (err && err.message ? err.message : err), true);
+      refreshPushUi();
+    }
+    return;
+  }
   // iOS ruxsat so'rovini faqat foydalanuvchi bosganda ko'rsatadi.
   try {
     const perm = await Notification.requestPermission();
@@ -1558,6 +1619,36 @@ $('pushBtn').addEventListener('click', async () => {
     refreshPushUi();
   }
 });
+
+// ---------------- iOS ilova: Apple push ----------------
+async function nativePushPermission() {
+  if (!NPush) return 'denied';
+  try { return (await NPush.checkPermissions()).receive; } catch { return 'prompt'; }
+}
+
+let nativePushReady = false;
+function nativePushInit() {
+  if (!NPush || nativePushReady) return;
+  nativePushReady = true;
+  NPush.addListener('registration', (tok) => {
+    const v = tok && typeof tok.value === 'string' ? tok.value : '';
+    if (!v) return;
+    apnsToken = v;
+    try { localStorage.setItem(APNS_TOKEN_KEY, v); } catch { /* e'tiborsiz */ }
+    cars.forEach((c) => carSend(c, { type: 'apns_subscribe', token: v }));
+  });
+  NPush.addListener('registrationError', (err) => {
+    toast(t('pushFailed') + ': ' + (err && err.error ? err.error : ''), true);
+    refreshPushUi();
+  });
+  // Bildirishnoma bosildi - o'sha mashina ochiladi.
+  NPush.addListener('pushNotificationActionPerformed', (a) => {
+    const d = a && a.notification && a.notification.data;
+    if (d && typeof d.login === 'string') openCarByLogin(d.login);
+  });
+  // Token o'zgarishi mumkin - ruxsat bo'lsa har ochilganda yangilanadi.
+  nativePushPermission().then((p) => { if (p === 'granted') NPush.register().catch(() => {}); });
+}
 
 // ---------------- Qo'ng'iroq signali (faqat ilova ochiq bo'lganda) ----------------
 // iOS veb-push ovozini o'zgartirib bo'lmaydi, shuning uchun signal ilova ichida

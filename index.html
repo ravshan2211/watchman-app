@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=45">
+<link rel="stylesheet" href="styles.css?v=49">
 </head>
 <body>
 
@@ -168,7 +168,28 @@
           <a id="locYandex" class="wide-btn light" target="_blank" rel="noopener" data-i18n="locYandex">Yandex xarita</a>
         </div>
       </div>
+      <div class="row">
+        <button class="wide-btn light" data-page="track" data-i18n="track">Yo'l tarixi</button>
+        <button class="wide-btn light" data-page="zones" data-i18n="zones">Geozonalar</button>
+      </div>
+      <div class="row">
+        <button class="wide-btn light" data-page="drive" data-i18n="drive">Probeg va tezlik</button>
+      </div>
     </div>
+  </section>
+
+  <!-- Yo'l tarixi va geozonalar (wmgeo.js) -->
+  <section id="page-track" class="page" hidden>
+    <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain" data-i18n="track">Yo'l tarixi</div></header>
+    <div class="page-body"><div id="trackBody"></div></div>
+  </section>
+  <section id="page-zones" class="page" hidden>
+    <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain" data-i18n="zones">Geozonalar</div></header>
+    <div class="page-body"><div id="zonesBody"></div></div>
+  </section>
+  <section id="page-drive" class="page" hidden>
+    <header class="toolbar"><button class="tb-btn back" data-back aria-label="Orqaga" data-i18n-aria="back">‹</button><div class="tb-title plain" data-i18n="drive">Probeg va tezlik</div></header>
+    <div class="page-body"><div id="driveBody"></div></div>
   </section>
 
   <!-- Taymer (Android TimerSettingsFragment) -->
@@ -455,7 +476,8 @@
   </div>
 </div>
 
-<script src="i18n.js?v=45"></script>
-<script src="app.js?v=45"></script>
+<script src="i18n.js?v=49"></script>
+<script src="wmgeo.js?v=49"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>
