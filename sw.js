@@ -2,16 +2,16 @@
 // 1) ilova qobig'ini keshlaydi - internet sekin bo'lsa ham tez ochiladi;
 // 2) serverdan kelgan push-bildirishnomalarni ko'rsatadi (ilova yopiq bo'lsa ham).
 // index.html dagi ?v= bilan bir xil raqam - har yangilanishda ikkalasini oshiring.
-const CACHE = 'watchman-v52';
-importScripts('./i18n.js?v=52');  // trEvent(), LANGS, PREFS_CACHE (tanlangan til)
+const CACHE = 'watchman-v55';
+importScripts('./i18n.js?v=55');  // trEvent(), LANGS, PREFS_CACHE (tanlangan til)
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=52',
-  './i18n.js?v=52',
-  './wmgeo.js?v=52',
-  './wmble.js?v=52',
-  './app.js?v=52',
+  './styles.css?v=55',
+  './i18n.js?v=55',
+  './wmgeo.js?v=55',
+  './wmble.js?v=55',
+  './app.js?v=55',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',

@@ -102,13 +102,14 @@
     ['Aux 3', 'AUX 3', 'AUX 3', 'AUX 3'],
     ['MatorBlockOn', 'Dvigatelni bloklash', 'Блокировка двигателя', 'Engine block on'],
     ['MatorBlockOff', 'Blokdan chiqarish', 'Снять блокировку', 'Engine block off'],
+    ['Avarenka', 'Avarenka', 'Аварийка', 'Hazards'],
   ];
 
   const SVC = '04400001-ce60-49b6-bdeb-1df41cfa3425';
   const CHAL = '04400002-ce60-49b6-bdeb-1df41cfa3425';
   const CMD = '04400003-ce60-49b6-bdeb-1df41cfa3425';
   const RESP = '04400004-ce60-49b6-bdeb-1df41cfa3425';
-  const ALLOWED = ['Lock', 'UnLock', 'EngineStart', 'Bagaj', 'Aux 1', 'Aux 2', 'Aux 3', 'MatorBlockOn', 'MatorBlockOff', 'RequestStatus'];
+  const ALLOWED = ['Lock', 'UnLock', 'EngineStart', 'Bagaj', 'Aux 1', 'Aux 2', 'Aux 3', 'MatorBlockOn', 'MatorBlockOff', 'Avarenka', 'RequestStatus'];
   const POLL_MS = 4000, ONLINE_POLL_MS = 20000, ACTIVE_MS = 120000, SCAN_MS = 15000, CONNECT_MS = 10000,
     OP_MS = 8000, FAIL_BACKOFF_MS = 30000, AUTO_RETRY_MS = 15000;
   const STORE = 'watchman.ble.';

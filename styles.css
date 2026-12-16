@@ -197,6 +197,14 @@ button { font: inherit; }
 .ico-bagaj { --m: url(img/ic_bot_bagaj.svg); }
 .ico-block-on { --m: url(img/ic_bot_mator_block_on.svg); }
 .ico-block-off { --m: url(img/ic_bot_mator_block_off.svg); }
+/* Avarenka (ogohlantirish uchburchagi) - ikonka fayl kerak bo'lmasligi uchun inline SVG. */
+.ico-avarenka { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' fill-rule='evenodd' d='M12 2 L23 21 H1 Z M11 8 h2 v6 h-2 Z M11 16 h2 v2 h-2 Z'/%3E%3C/svg%3E"); }
+
+/* Avarenka yonganda: avtomobil rasmi amber chaqnaydi, tugma ham yonib-o'chadi. */
+@keyframes avar-car { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 14px rgba(255,149,0,0.95)); } }
+#carImg.avar-blink { animation: avar-car 0.8s ease-in-out infinite; }
+@keyframes avar-btn { 0%, 100% { color: #ff9500; box-shadow: 0 0 0 3px rgba(255,133,31,0.9); } 50% { color: #ffd166; box-shadow: 0 0 0 1px rgba(255,133,31,0.3); } }
+.round[data-cmd="Avarenka"].active { animation: avar-btn 0.8s steps(1, end) infinite; }
 
 /* Aloqa belgisi (Android'dagi yashil "signal" ustunchalari). */
 .conn { display: flex; align-items: flex-end; gap: 3px; height: 26px; }
@@ -382,6 +390,21 @@ button { font: inherit; }
   z-index: 30;
 }
 .modal-card { background: var(--card); border-radius: 16px; padding: 18px; width: 100%; max-width: 360px; }
+/* CAN ketma-ketlik muharriri: picker (z-index 30) uning ustida ochilsin */
+#wmCanEd, #wmCanDefEd { z-index: 29; }
+.wm-canhdr { margin: 18px 0 8px; display: flex; flex-direction: column; gap: 2px; }
+.wm-canhdr b { font-size: 13px; letter-spacing: .04em; color: var(--muted, #8a8f98); }
+.wm-canhdr small { font-size: 12px; color: var(--muted, #8a8f98); }
+.wm-cannote { display: block; color: var(--muted, #8a8f98); font-size: 12px; padding: 4px 2px; }
+.wm-canadd { width: 100%; margin: 8px 0 4px; padding: 11px; border: 1px dashed var(--line, #333); border-radius: 12px; background: transparent; color: var(--fg, #e8e8ea); font-size: 14px; cursor: pointer; }
+.wm-canadd:disabled { opacity: .5; }
+.wm-cdlbl { display: block; font-size: 12px; color: var(--muted, #8a8f98); margin: 12px 0 4px; }
+.wm-cdinp { width: 100%; box-sizing: border-box; padding: 11px; border: 1px solid var(--line, #333); border-radius: 12px; background: var(--card2, #16181d); color: var(--fg, #e8e8ea); font-size: 15px; }
+.wm-cdframes { display: flex; flex-direction: column; gap: 8px; }
+.wm-cdframe { display: flex; gap: 6px; align-items: center; }
+.wm-cdframe input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 11px; border: 1px solid var(--line, #333); border-radius: 12px; background: var(--card2, #16181d); color: var(--fg, #e8e8ea); font-size: 15px; font-family: ui-monospace, monospace; letter-spacing: .04em; }
+.wm-cdframe select { flex: 0 0 auto; padding: 11px 6px; border: 1px solid var(--line, #333); border-radius: 12px; background: var(--card2, #16181d); color: var(--fg, #e8e8ea); font-size: 13px; }
+.wm-cdrm { flex: 0 0 auto; width: 40px; padding: 10px 0; border: 1px solid var(--line, #333); border-radius: 12px; background: transparent; color: var(--muted, #8a8f98); cursor: pointer; }
 .modal-card p { margin: 0; font-size: 17px; }
 
 .ring {

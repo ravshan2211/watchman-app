@@ -197,6 +197,12 @@ function renderStatus() {
   $('openWarn').textContent = open.join(', ');
   $('openWarn').hidden = !open.length;
 
+  // Avarenka yonib turibdimi (firmware GMLAN'dan biladi) - avtomobil rasmi + tugma chaqnaydi.
+  const avarOn = s.avarOn === true;
+  $('carImg').classList.toggle('avar-blink', avarOn);
+  const avarBtn = document.querySelector('[data-cmd="Avarenka"]');
+  if (avarBtn) avarBtn.classList.toggle('active', avarOn);
+
   setVal('tempVal', typeof s.coolantC === 'number' ? s.coolantC + '°C' : '-', typeof s.coolantC === 'number' && s.coolantC >= 105);
   setVal('gearVal', s.gear || '-');
   // Tezlik faqat CAN'dan keladigan mashinada (Nexia 3) ko'rsatiladi.
@@ -2044,6 +2050,71 @@ function renderWm() {
     }
     box.append(row);
   });
+  // CAN xabarlari (cobalt kabi CAN-boshqaruvli mashinalarda): chiqishlar ostida har
+  // funksiyaga CAN amal ketma-ketligini biriktirish. Bo'sh = rele/pin bilan ishlaydi.
+  if (out && Array.isArray(d.canActs) && d.canActs.length && d.canFns) {
+    const hdr = document.createElement('div');
+    hdr.className = 'wm-canhdr';
+    const hb = document.createElement('b');
+    hb.textContent = t('wmCan');
+    const hs = document.createElement('small');
+    hs.textContent = t('wmCanHint');
+    hdr.append(hb, hs);
+    box.append(hdr);
+    Object.keys(d.canFns).forEach((fn) => {
+      const row = document.createElement('div');
+      row.className = 'wm-row';
+      const label = document.createElement('b');
+      label.textContent = fn;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const seq = d.canFns[fn] || '';
+      btn.textContent = seq || t('wmCanEmpty');
+      btn.classList.toggle('set', !!seq);
+      btn.disabled = wm.busy;
+      btn.addEventListener('click', () => wmEditCan(fn));
+      row.append(label, btn);
+      box.append(row);
+    });
+    // CAN buyruqlar menejeri: foydalanuvchi o'zi yangi xom CAN buyruq qo'shadi (ID 0x241).
+    // Bu buyruqlar yuqoridagi ketma-ketliklarda ham tanlanadi.
+    const dhdr = document.createElement('div');
+    dhdr.className = 'wm-canhdr';
+    const db = document.createElement('b');
+    db.textContent = t('wmCanDefs');
+    const ds = document.createElement('small');
+    ds.textContent = t('wmCanDefsHint');
+    dhdr.append(db, ds);
+    box.append(dhdr);
+    const defs = Array.isArray(d.canDefs) ? d.canDefs : [];
+    if (!defs.length) {
+      const e = document.createElement('small');
+      e.className = 'wm-cannote';
+      e.textContent = t('wmCanNone');
+      box.append(e);
+    }
+    defs.forEach((def, i) => {
+      const row = document.createElement('div');
+      row.className = 'wm-row';
+      const label = document.createElement('b');
+      label.textContent = def.n || '?';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '10 0' + (def.s || 3) + ' · ' + ((def.f && def.f[0]) || '');
+      btn.classList.add('set');
+      btn.disabled = wm.busy;
+      btn.addEventListener('click', () => wmEditCanDef(i));
+      row.append(label, btn);
+      box.append(row);
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'wm-canadd';
+    add.textContent = t('wmCanNew');
+    add.disabled = wm.busy || defs.length >= 24;
+    add.addEventListener('click', () => wmEditCanDef(-1));
+    box.append(add);
+  }
 }
 function wmPick(title, items, current, onPick) {
   $('wmPickerTitle').textContent = title;
@@ -2083,6 +2154,146 @@ function wmPickFn(out, i) {
     wmSend({ cmd: 'WmSet', kind: out ? 'out' : 'in', ch: i + 1, fn });
   });
 }
+// ---- CAN ketma-ketlik muharriri (chiqish -> CAN amallar) ----
+let wmCanEd = null;  // {fn, steps:[...]}
+const WM_WAITS = [500, 1000, 2000, 3000, 5000, 10000];
+function wmCanParse(seq) { return (seq || '').split(',').map((s) => s.trim()).filter(Boolean); }
+function wmCanStepLabel(tok) {
+  if (tok[0] === '@') { const ms = parseInt(tok.slice(1), 10) || 0; return t('wmCanWait', ms / 1000); }
+  return tok;
+}
+function wmEditCan(fn) {
+  const seq = (wm.data.canFns && wm.data.canFns[fn]) || '';
+  wmCanEd = { fn, steps: wmCanParse(seq) };
+  $('wmCanEdTitle').textContent = t('wmCanEdit', fn);
+  wmRenderCanSteps();
+  $('wmCanEd').hidden = false;
+}
+function wmRenderCanSteps() {
+  const box = $('wmCanSteps');
+  box.textContent = '';
+  if (!wmCanEd.steps.length) {
+    const e = document.createElement('small');
+    e.textContent = t('wmCanEmpty');
+    box.append(e);
+  }
+  wmCanEd.steps.forEach((tok, i) => {
+    const row = document.createElement('div');
+    row.className = 'wm-row';
+    const label = document.createElement('b');
+    label.textContent = (i + 1) + '. ' + wmCanStepLabel(tok);
+    const up = document.createElement('button');
+    up.type = 'button'; up.textContent = '↑'; up.disabled = i === 0;
+    up.addEventListener('click', () => { const a = wmCanEd.steps; [a[i - 1], a[i]] = [a[i], a[i - 1]]; wmRenderCanSteps(); });
+    const dn = document.createElement('button');
+    dn.type = 'button'; dn.textContent = '↓'; dn.disabled = i === wmCanEd.steps.length - 1;
+    dn.addEventListener('click', () => { const a = wmCanEd.steps; [a[i + 1], a[i]] = [a[i], a[i + 1]]; wmRenderCanSteps(); });
+    const rm = document.createElement('button');
+    rm.type = 'button'; rm.textContent = '✕';
+    rm.addEventListener('click', () => { wmCanEd.steps.splice(i, 1); wmRenderCanSteps(); });
+    row.append(label, up, dn, rm);
+    box.append(row);
+  });
+}
+$('wmCanAddAct').addEventListener('click', () => {
+  const acts = wm.data.canActs || [];
+  wmPick(t('wmCanPick'), acts.map((a) => ({ value: a, label: a })), null, (a) => { wmCanEd.steps.push(a); wmRenderCanSteps(); });
+});
+$('wmCanAddWait').addEventListener('click', () => {
+  wmPick(t('wmCanWaitPick'), WM_WAITS.map((ms) => ({ value: String(ms), label: t('wmCanWait', ms / 1000) })), null, (ms) => { wmCanEd.steps.push('@' + ms); wmRenderCanSteps(); });
+});
+$('wmCanSave').addEventListener('click', () => {
+  $('wmCanEd').hidden = true;
+  wmSend({ cmd: 'WmCan', fn: wmCanEd.fn, seq: wmCanEd.steps.join(',') });
+});
+$('wmCanCancel').addEventListener('click', () => { $('wmCanEd').hidden = true; });
+
+// ---- CAN buyruq muharriri (xom buyruq: nom + session + kadrlar) ----
+let wmCanDefEd = null;  // {idx, n, s, frames:[{bytes, gap}]}
+function wmEditCanDef(idx) {
+  const defs = (wm.data.canDefs || []);
+  if (idx >= 0) {
+    const def = defs[idx];
+    wmCanDefEd = {
+      idx,
+      n: def.n || '',
+      s: def.s || 3,
+      frames: (def.f || ['']).map((b, k) => ({ bytes: b, gap: (def.g && def.g[k]) || 0 })),
+    };
+  } else {
+    wmCanDefEd = { idx: -1, n: '', s: 3, frames: [{ bytes: '07 AE ', gap: 0 }] };
+  }
+  $('wmCanDefTitle').textContent = t(idx >= 0 ? 'wmCanDefEdit' : 'wmCanDefNew');
+  $('wmCdName').value = wmCanDefEd.n;
+  $('wmCdSess').value = String(wmCanDefEd.s);
+  $('wmCdDel').hidden = idx < 0;
+  wmRenderCdFrames();
+  $('wmCanDefEd').hidden = false;
+}
+function wmRenderCdFrames() {
+  const box = $('wmCdFrames');
+  box.textContent = '';
+  wmCanDefEd.frames.forEach((fr, i) => {
+    const row = document.createElement('div');
+    row.className = 'wm-cdframe';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.inputMode = 'text';
+    inp.spellcheck = false;
+    inp.placeholder = t('wmCdBytes');
+    inp.value = fr.bytes;
+    inp.addEventListener('input', () => { fr.bytes = inp.value; });
+    const gap = document.createElement('select');
+    [0].concat(WM_WAITS).forEach((ms) => {
+      const o = document.createElement('option');
+      o.value = String(ms);
+      o.textContent = ms ? t('wmCanWait', ms / 1000) : t('wmCdNoGap');
+      if (ms === fr.gap) o.selected = true;
+      gap.append(o);
+    });
+    gap.addEventListener('change', () => { fr.gap = parseInt(gap.value, 10) || 0; });
+    row.append(inp, gap);
+    if (wmCanDefEd.frames.length > 1) {
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'wm-cdrm';
+      rm.textContent = '✕';
+      rm.addEventListener('click', () => { wmCanDefEd.frames.splice(i, 1); wmRenderCdFrames(); });
+      row.append(rm);
+    }
+    box.append(row);
+  });
+}
+$('wmCdName').addEventListener('input', () => { wmCanDefEd.n = $('wmCdName').value; });
+$('wmCdSess').addEventListener('change', () => { wmCanDefEd.s = parseInt($('wmCdSess').value, 10) || 3; });
+$('wmCdAddFrame').addEventListener('click', () => {
+  if (wmCanDefEd.frames.length >= 4) return;
+  wmCanDefEd.frames.push({ bytes: '07 AE ', gap: 0 });
+  wmRenderCdFrames();
+});
+function wmCdHexBytes(s) {
+  const m = (s || '').match(/[0-9a-fA-F]{2}/g) || [];
+  return m.length;
+}
+$('wmCdSave').addEventListener('click', () => {
+  const name = (wmCanDefEd.n || '').trim();
+  if (!name) { wmError(t('wmCdNoName')); return; }
+  if (name.length > 19) { wmError(t('wmCdLongName')); return; }
+  const frames = wmCanDefEd.frames.filter((f) => wmCdHexBytes(f.bytes) > 0);
+  if (!frames.length) { wmError(t('wmCdNoBytes')); return; }
+  const def = { n: name, s: wmCanDefEd.s, f: frames.map((f) => f.bytes.trim()), g: frames.map((f) => f.gap || 0) };
+  const defs = (wm.data.canDefs || []).map((x) => x);
+  if (wmCanDefEd.idx >= 0) defs[wmCanDefEd.idx] = def;
+  else defs.push(def);
+  $('wmCanDefEd').hidden = true;
+  wmSend({ cmd: 'WmCanDefs', defs });
+});
+$('wmCdDel').addEventListener('click', () => {
+  const defs = (wm.data.canDefs || []).filter((x, i) => i !== wmCanDefEd.idx);
+  $('wmCanDefEd').hidden = true;
+  wmSend({ cmd: 'WmCanDefs', defs });
+});
+$('wmCdCancel').addEventListener('click', () => { $('wmCanDefEd').hidden = true; });
 $('wmCodeForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const code = $('wmCode').value.trim();

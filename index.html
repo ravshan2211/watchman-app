@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=52">
+<link rel="stylesheet" href="styles.css?v=55">
 </head>
 <body>
 
@@ -96,6 +96,7 @@
       <button class="round" data-cmd="Bagaj" data-confirm="Bagajni ochish?" aria-label="Bagaj"><span class="mask ico-bagaj"></span></button>
       <button class="round" data-cmd="MatorBlockOff" data-confirm="Dvigatelni blokdan chiqarish?" aria-label="Motor blokdan chiqarish"><span class="mask ico-block-off"></span></button>
       <button class="round" data-cmd="MatorBlockOn" data-confirm="Dvigatelni bloklash?" aria-label="Motorni bloklash"><span class="mask ico-block-on"></span></button>
+      <button class="round" data-cmd="Avarenka" aria-label="Avarenka"><span class="mask ico-avarenka"></span></button>
     </div>
   </main>
 
@@ -463,6 +464,42 @@
   </div>
 </div>
 
+<!-- CAN ketma-ketlik muharriri (chiqish -> CAN amallar) -->
+<div id="wmCanEd" class="modal" hidden>
+  <div class="modal-card sheet" role="dialog" aria-modal="true" aria-labelledby="wmCanEdTitle">
+    <h3 id="wmCanEdTitle"></h3>
+    <p class="sec-hint" data-i18n="wmCanHint">Tugma bosilganda yuboriladigan CAN amallar. Bo'sh = rele/pin bilan.</p>
+    <div id="wmCanSteps" class="wm-rows"></div>
+    <div class="wm-tabs">
+      <button id="wmCanAddAct" type="button" data-i18n="wmCanAddAct">+ amal</button>
+      <button id="wmCanAddWait" type="button" data-i18n="wmCanAddWait">+ kutish</button>
+    </div>
+    <button id="wmCanSave" class="btn wide" data-i18n="wmSave">Saqlash</button>
+    <button id="wmCanCancel" class="btn ghost wide" data-i18n="wmCancel">Bekor</button>
+  </div>
+</div>
+
+<!-- CAN buyruq muharriri (xom buyruq: nom + session + kadrlar) -->
+<div id="wmCanDefEd" class="modal" hidden>
+  <div class="modal-card sheet" role="dialog" aria-modal="true" aria-labelledby="wmCanDefTitle">
+    <h3 id="wmCanDefTitle"></h3>
+    <p class="sec-hint" data-i18n="wmCanDefsHint">Yangi xom CAN buyruq (ID 0x241). Ketma-ketlikda ishlatiladi.</p>
+    <label class="wm-cdlbl" for="wmCdName" data-i18n="wmCdName">Nomi</label>
+    <input id="wmCdName" type="text" class="wm-cdinp" maxlength="19" spellcheck="false" placeholder="BLIZNIY ON">
+    <label class="wm-cdlbl" for="wmCdSess" data-i18n="wmCdSess">Session</label>
+    <select id="wmCdSess" class="wm-cdinp">
+      <option value="2" data-i18n="wmCdSess02">10 02 — qulf/bagaj</option>
+      <option value="3" data-i18n="wmCdSess03">10 03 — farlar/oyna</option>
+    </select>
+    <label class="wm-cdlbl" data-i18n="wmCdFrames">Kadrlar (baytlar)</label>
+    <div id="wmCdFrames" class="wm-cdframes"></div>
+    <button id="wmCdAddFrame" type="button" class="wm-canadd" data-i18n="wmCdAddFrame">+ kadr</button>
+    <button id="wmCdSave" class="btn wide" data-i18n="wmSave">Saqlash</button>
+    <button id="wmCdDel" class="btn danger-solid wide" data-i18n="wmCdDel" hidden>O'chirish</button>
+    <button id="wmCdCancel" class="btn ghost wide" data-i18n="wmCancel">Bekor</button>
+  </div>
+</div>
+
 <!-- Qurilmalar ro'yxati va o'chirish -->
 <div id="devicesBox" class="modal" hidden>
   <div class="modal-card sheet" role="dialog" aria-modal="true" aria-labelledby="devicesTitle">
@@ -492,9 +529,9 @@
   </div>
 </div>
 
-<script src="i18n.js?v=52"></script>
-<script src="wmgeo.js?v=52"></script>
-<script src="wmble.js?v=52"></script>
-<script src="app.js?v=52"></script>
+<script src="i18n.js?v=55"></script>
+<script src="wmgeo.js?v=55"></script>
+<script src="wmble.js?v=55"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>
